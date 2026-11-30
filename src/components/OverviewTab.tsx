@@ -268,10 +268,10 @@ export function OverviewTab({ onNavigate, recordCount }: OverviewTabProps) {
           <div className="space-y-1">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-lg font-bold text-slate-950 dark:text-slate-50">
-                Illustrative Hardware Prototype BOM (INR)
+                Illustrative Hardware Prototype Bill of Materials (INR)
               </h2>
               <span className="font-mono text-[11px] font-bold text-amber-900 dark:text-amber-300 bg-amber-100 dark:bg-amber-950/70 border border-amber-400 dark:border-amber-700 px-2 py-0.5 rounded">
-                ILLUSTRATIVE STUDENT ESTIMATE
+                ESTIMATED AMOUNT
               </span>
             </div>
             <p className="text-xs text-slate-600 dark:text-slate-400">
