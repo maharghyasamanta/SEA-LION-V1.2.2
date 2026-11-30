@@ -87,8 +87,6 @@ aws cloudfront create-invalidation --distribution-id <CloudFrontDistributionId> 
 
 <img width="595" height="216" alt="image" src="https://github.com/user-attachments/assets/fbe8a026-7af3-4e3a-9feb-9965a80614ac" />
 
-<img width="610" height="539" alt="image" src="https://github.com/user-attachments/assets/69273fc3-8055-40c1-9bde-a3dd1770bbfb" />
-
 <img width="590" height="260" alt="image" src="https://github.com/user-attachments/assets/b8339b0b-7468-4a5f-ada4-36717b295c00" />
 
 <img width="348" height="182" alt="image" src="https://github.com/user-attachments/assets/c161ed26-00f4-4e3a-b768-e3d7c3d7aa24" />
