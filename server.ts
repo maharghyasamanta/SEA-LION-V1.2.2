@@ -386,7 +386,10 @@ async function startDevServer() {
 
         const rawImageUrl = `/api/dev-image?key=${encodeURIComponent(imageKey)}`;
         const annotatedImageUrl = `/api/dev-image?key=${encodeURIComponent(annotatedKey)}`;
-        const filename = sanitizeSingleLineText(path.basename(imageKey), 120) || `${inspectionId}.jpg`;
+        const filename =
+          sanitizeSingleLineText(String(body.filename ?? ''), 120) ||
+          sanitizeSingleLineText(path.basename(imageKey), 120) ||
+          `${inspectionId}.jpg`;
         const inspectionName =
           sanitizeSingleLineText(String(body.inspection_name ?? ''), 100) ||
           `${assetId} · ${filename}`;

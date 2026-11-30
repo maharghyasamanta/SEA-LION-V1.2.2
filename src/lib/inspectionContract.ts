@@ -208,11 +208,26 @@ export interface HealthResponse {
   };
 }
 
+export function resolveImageContentType(
+  file: { name: string; type?: string },
+): AllowedContentType | null {
+  const rawType = (file.type ?? '').toLowerCase().trim();
+  if (rawType === 'image/jpg') return 'image/jpeg';
+  if (ALLOWED_CONTENT_TYPES.includes(rawType as AllowedContentType)) {
+    return rawType as AllowedContentType;
+  }
+  const lowerName = file.name.toLowerCase();
+  if (lowerName.endsWith('.jpg') || lowerName.endsWith('.jpeg')) return 'image/jpeg';
+  if (lowerName.endsWith('.png')) return 'image/png';
+  if (lowerName.endsWith('.webp')) return 'image/webp';
+  return null;
+}
+
 export function validateUploadCandidate(
   file: { name: string; type: string; size: number },
   dimensions?: { width: number; height: number },
 ): string | null {
-  if (!ALLOWED_CONTENT_TYPES.includes(file.type as AllowedContentType)) {
+  if (!resolveImageContentType(file)) {
     return 'Only JPEG (.jpg, .jpeg), PNG (.png), and WebP (.webp) images are accepted.';
   }
   if (file.size < MIN_UPLOAD_BYTES) {

@@ -353,14 +353,39 @@ export async function analyzeImageBuffer(
   imageBuffer: Buffer,
   options: AnalyzeImageOptions = {},
 ): Promise<LocalAnalysisOutput> {
-  const { data, info } = await sharp(imageBuffer)
-    .rotate()
+  const rotatedPipeline = sharp(imageBuffer).rotate();
+  const meta = await rotatedPipeline.metadata();
+  const origWidth = meta.width ?? 0;
+  const origHeight = meta.height ?? 0;
+
+  if (origWidth < MIN_IMAGE_DIMENSION || origHeight < MIN_IMAGE_DIMENSION) {
+    throw new Error(
+      `Image resolution ${origWidth}x${origHeight} is below the ${MIN_IMAGE_DIMENSION} px minimum.`,
+    );
+  }
+
+  const maxAnalyzeDim = 1600;
+  const workingPipeline =
+    origWidth > maxAnalyzeDim || origHeight > maxAnalyzeDim
+      ? rotatedPipeline.resize({
+          width: maxAnalyzeDim,
+          height: maxAnalyzeDim,
+          fit: 'inside',
+          withoutEnlargement: true,
+        })
+      : rotatedPipeline;
+
+  const workingPngBuffer = await workingPipeline.png().toBuffer();
+
+  const { data, info } = await sharp(workingPngBuffer)
     .ensureAlpha()
     .raw()
     .toBuffer({ resolveWithObject: true });
 
   const width = info.width;
   const height = info.height;
+  const downscaleFactor = origWidth > 0 && width > 0 ? origWidth / width : 1;
+
   if (
     width < MIN_IMAGE_DIMENSION ||
     height < MIN_IMAGE_DIMENSION ||
@@ -386,21 +411,20 @@ export async function analyzeImageBuffer(
     hist[Math.max(0, Math.min(255, Math.round(yVal)))]++;
   }
 
+  let minLum = 255;
+  for (let i = 0; i < totalPx; i++) {
+    if (rawGray[i] < minLum) minLum = rawGray[i];
+  }
+
   const meanBrightness = lumSum / totalPx;
   let cum = 0;
-  let p2 = 0;
   let p5 = 0;
   let p95 = 255;
   let p98 = 255;
-  let gotP2 = false;
   let gotP5 = false;
   let gotP95 = false;
   for (let b = 0; b < 256; b++) {
     cum += hist[b];
-    if (!gotP2 && cum >= totalPx * 0.02) {
-      p2 = b;
-      gotP2 = true;
-    }
     if (!gotP5 && cum >= totalPx * 0.05) {
       p5 = b;
       gotP5 = true;
@@ -416,11 +440,12 @@ export async function analyzeImageBuffer(
   }
   const contrastP95MinusP5 = Math.max(0, p95 - p5);
 
-  // Contrast-enhanced grayscale (P2..P98 stretch) for crisp ridge & shoulder profiling
+  // Preserve full dark-crack dynamic range by anchoring floor at minLum (never clipping at P2)
   const enhancedGray = new Float32Array(totalPx);
-  const stretchDenom = Math.max(12, p98 - p2);
+  const floorLum = Math.min(minLum, p5 * 0.35);
+  const stretchDenom = Math.max(96, p98 - floorLum);
   for (let i = 0; i < totalPx; i++) {
-    enhancedGray[i] = Math.max(0, Math.min(255, ((rawGray[i] - p2) / stretchDenom) * 255));
+    enhancedGray[i] = Math.max(0, Math.min(255, ((rawGray[i] - floorLum) / stretchDenom) * 255));
   }
 
   // Sobel sharpness metric
@@ -460,7 +485,7 @@ export async function analyzeImageBuffer(
   const laserValid = laserScale !== null && laserScale >= 0.01 && laserScale <= 5.0;
 
   let calibrationSource: CalibrationSource = 'default_fallback';
-  let calibrationMmPerPx = 0.25;
+  let calibrationMmPerPx = 0.25 * downscaleFactor;
   if (
     options.calibration_mm_per_px !== undefined &&
     Number.isFinite(options.calibration_mm_per_px) &&
@@ -468,13 +493,15 @@ export async function analyzeImageBuffer(
     options.calibration_mm_per_px <= 5.0
   ) {
     calibrationSource = 'operator_scale';
-    calibrationMmPerPx = Number(options.calibration_mm_per_px.toFixed(4));
+    calibrationMmPerPx = Number((options.calibration_mm_per_px * downscaleFactor).toFixed(4));
   } else if (laserValid && laserScale !== null) {
     calibrationSource = 'laser_50mm_auto';
     calibrationMmPerPx = Number(laserScale.toFixed(4));
+  } else {
+    calibrationMmPerPx = Number(calibrationMmPerPx.toFixed(4));
   }
 
-  // 2. Auto dark-ridge detection on integral image (4% border mask)
+  // 2. Auto dark-ridge detection on integral image (4% border mask + laser halo exclusion)
   const integral = new Float64Array((width + 1) * (height + 1));
   for (let y = 0; y < height; y++) {
     let rowSum = 0;
@@ -501,20 +528,32 @@ export async function analyzeImageBuffer(
 
   const marginX = Math.max(2, Math.floor(width * 0.04));
   const marginY = Math.max(2, Math.floor(height * 0.04));
+  const boxRadius = Math.max(10, Math.min(28, Math.round(Math.min(width, height) * 0.035)));
+  const laserExclR = Math.max(12, Math.round(Math.min(width, height) * 0.055));
+  const laserExclR2 = laserExclR * laserExclR;
+
   const darkMask = new Uint8Array(totalPx);
-  const darkThresh = Math.max(16, Math.min(42, contrastP95MinusP5 * 0.25));
+  const darkThresh = Math.max(22, Math.min(54, contrastP95MinusP5 * 0.45));
 
   for (let y = marginY; y < height - marginY; y++) {
     for (let x = marginX; x < width - marginX; x++) {
+      if (laser) {
+        const d0 = (x - laser.dots[0][0]) ** 2 + (y - laser.dots[0][1]) ** 2;
+        const d1 = (x - laser.dots[1][0]) ** 2 + (y - laser.dots[1][1]) ** 2;
+        if (d0 <= laserExclR2 || d1 <= laserExclR2) continue;
+      }
       const i = y * width + x;
-      const localM = boxMean(x, y, 10);
-      if (localM - enhancedGray[i] >= darkThresh && enhancedGray[i] < Math.min(200, localM * 0.86)) {
+      const localM = boxMean(x, y, boxRadius);
+      if (
+        localM - enhancedGray[i] >= darkThresh &&
+        enhancedGray[i] < Math.min(185, localM * 0.78)
+      ) {
         darkMask[i] = 1;
       }
     }
   }
 
-  // Extract 8-connected components and rank by span * sqrt(area)
+  // Extract 8-connected components and rank by elongated span * sqrt(area)
   const visited = new Uint8Array(totalPx);
   const queue = new Int32Array(totalPx);
   const dx8 = [-1, 0, 1, -1, 1, -1, 0, 1];
@@ -574,13 +613,14 @@ export async function analyzeImageBuffer(
     if (fill > 0.78 && aspect < 1.8) continue;
 
     const span = Math.hypot(bw, bh);
+    const elongationBoost = 0.65 + 0.35 * Math.min(3.5, aspect / 2);
     components.push({
       coords,
       minX,
       maxX,
       minY,
       maxY,
-      score: span * Math.sqrt(coords.length),
+      score: span * Math.sqrt(coords.length) * elongationBoost,
     });
   }
 
@@ -607,7 +647,7 @@ export async function analyzeImageBuffer(
   });
   const totalCandidateAreaPx = components.reduce((acc, c) => acc + c.coords.length, 0);
 
-  // 3. Centerline Selection (operator trace OR 12-point median polyline)
+  // 3. Centerline Selection (operator trace OR multi-bin median polyline)
   let traceSource: TraceSource = 'auto_centerline';
   let centerlineNorm: [number, number][] = [];
 
@@ -622,9 +662,9 @@ export async function analyzeImageBuffer(
     const bw = best.maxX - best.minX + 1;
     const bh = best.maxY - best.minY + 1;
     const horiz = bw >= bh;
-    const bins = 12;
-    const spanStart = horiz ? best.minX : best.minY;
     const spanLen = Math.max(1, horiz ? bw : bh);
+    const bins = Math.min(20, Math.max(12, Math.round(spanLen / 18)));
+    const spanStart = horiz ? best.minX : best.minY;
     const buckets: number[][] = Array.from({ length: bins }, () => []);
 
     for (const cIdx of best.coords) {
@@ -675,6 +715,7 @@ export async function analyzeImageBuffer(
 
   // 4. Perpendicular half-prominence width profiling
   const halfSearch = Math.max(12, Math.min(48, Math.round(0.06 * Math.min(width, height))));
+  const minDepthProminence = traceSource === 'operator_trace' ? 8 : 12;
   const validWidthsPx: number[] = [];
   const depthsProm: number[] = [];
   const validTickCoords: { x1: number; y1: number; x2: number; y2: number }[] = [];
@@ -699,12 +740,12 @@ export async function analyzeImageBuffer(
       samples.push(sampleBilinear(enhancedGray, width, height, cx + nx * s, cy + ny * s));
     }
 
-    const outerCount = Math.max(2, Math.floor(halfSearch * 0.2));
+    const outerCount = Math.max(2, Math.floor(halfSearch * 0.25));
     const shoulders = [
       ...samples.slice(0, outerCount),
       ...samples.slice(samples.length - outerCount),
     ].sort((a, b) => a - b);
-    const shoulderLevel = percentile(shoulders, 0.75);
+    const shoulderLevel = percentile(shoulders, 0.5);
 
     const centerIdx = halfSearch;
     const searchRadius = Math.max(3, Math.floor(halfSearch * 0.45));
@@ -718,7 +759,7 @@ export async function analyzeImageBuffer(
     }
 
     const depth = shoulderLevel - trough;
-    if (depth < 10) continue;
+    if (depth < minDepthProminence) continue;
 
     const target = trough + 0.5 * depth;
 
@@ -822,7 +863,7 @@ export async function analyzeImageBuffer(
     'Preliminary visual screening only; does not replace certified civil engineering inspection or ultrasonic NDT.',
   );
 
-  // 5. Annotated JPEG Overlay via sharp SVG composite
+  // 5. Annotated JPEG Overlay via sharp SVG composite on normalized dimensions
   const polylineSvgPts = centerlinePx.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
   const ticksSvg = validTickCoords
     .map(
@@ -839,20 +880,28 @@ export async function analyzeImageBuffer(
     `
     : '';
 
-  const hudFontSize = Math.max(11, Math.min(15, Math.round(width / 30)));
-  const hudText = `${risk.risk_tier} (${risk.risk_index}) | P90 ${crackMaxWidthMm.toFixed(2)}mm | ${hydraulics.water_loss_liters_per_day.toFixed(0)} L/d | ${calibrationSource === 'laser_50mm_auto' ? '50mm Laser' : 'Fallback 0.25'}`;
+  const calTag =
+    calibrationSource === 'laser_50mm_auto'
+      ? '50mm Laser'
+      : calibrationSource === 'operator_scale'
+        ? 'Manual Cal'
+        : 'Est 0.25/px';
+  const hudText = `${risk.risk_tier} (${risk.risk_index}) | P90 ${crackMaxWidthMm.toFixed(2)}mm | ${hydraulics.water_loss_liters_per_day.toFixed(0)} L/d | ${calTag}`;
+  const maxHudW = Math.max(120, width - 16);
+  const hudFontSize = Math.max(8, Math.min(15, Math.floor((maxHudW - 14) / Math.max(1, hudText.length * 0.62))));
+  const hudBoxW = Math.min(width - 12, Math.round(hudText.length * hudFontSize * 0.62 + 16));
+  const hudBoxH = hudFontSize + 10;
   const overlaySvg = `
     <svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
       ${laserSvg}
       <polyline points="${polylineSvgPts}" fill="none" stroke="#22D3EE" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
       ${ticksSvg}
-      <rect x="6" y="${height - hudFontSize - 14}" width="${Math.min(width - 12, Math.max(180, hudText.length * (hudFontSize * 0.56)))}" height="${hudFontSize + 10}" rx="4" fill="#070B12" fill-opacity="0.82" />
-      <text x="12" y="${height - 8}" font-family="monospace" font-size="${hudFontSize}" font-weight="bold" fill="#F8FAFC">${escapeXml(hudText)}</text>
+      <rect x="6" y="${height - hudBoxH - 4}" width="${hudBoxW}" height="${hudBoxH}" rx="4" fill="#070B12" fill-opacity="0.86" />
+      <text x="12" y="${height - 9}" font-family="monospace" font-size="${hudFontSize}" font-weight="bold" fill="#F8FAFC">${escapeXml(hudText)}</text>
     </svg>
   `;
 
-  const annotatedBuffer = await sharp(imageBuffer)
-    .rotate()
+  const annotatedBuffer = await sharp(workingPngBuffer)
     .composite([{ input: Buffer.from(overlaySvg), top: 0, left: 0 }])
     .jpeg({ quality: 88 })
     .toBuffer();

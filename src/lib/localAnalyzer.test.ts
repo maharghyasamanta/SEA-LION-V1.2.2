@@ -186,3 +186,30 @@ test('Torricelli hydraulics, composite risk tiers, and comparison deltas compute
   assert.equal(cmp.width_growth_pct, 50);
   assert.equal(cmp.scale_mismatch_warning, true);
 });
+
+test('analyzeImageBuffer preserves minor crack accuracy on C-01 and handles high-resolution (>1600px) images cleanly', async () => {
+  const c01 = await analyzeImageBuffer(
+    fs.readFileSync(path.resolve(process.cwd(), 'public/samples/crack-c01-minor.jpg')),
+    { water_depth_m: 3.2 },
+  );
+  assert.ok(
+    c01.crack_max_width_mm < 1.1,
+    `Expected C-01 minor P90 width (<1.1 mm), got ${c01.crack_max_width_mm}`,
+  );
+  assert.equal(c01.risk_tier, 'LOW');
+
+  const highResBuf = await buildConcreteTestJpeg({
+    width: 2400,
+    height: 1800,
+    crackHalfWidthPx: 8.0,
+    withGreenLasers: true,
+    dotSeparationPx: 600,
+  });
+  const highResOut = await analyzeImageBuffer(highResBuf, { water_depth_m: 2.5 });
+  assert.equal(highResOut.status, 'COMPLETED');
+  assert.equal(highResOut.calibration_source, 'laser_50mm_auto');
+  assert.ok(highResOut.crack_max_width_mm > 0.5 && highResOut.crack_max_width_mm < 4.0);
+  assert.equal(highResOut.annotatedBuffer[0], 0xff);
+  assert.equal(highResOut.annotatedBuffer[1], 0xd8);
+});
+

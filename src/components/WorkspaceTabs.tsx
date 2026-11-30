@@ -1,4 +1,4 @@
-import { ChangeEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { ChangeEvent, DragEvent, useCallback, useEffect, useRef, useState } from 'react';
 import {
   Activity,
   AlertCircle,
@@ -33,6 +33,7 @@ import {
 } from '../lib/crackAnalysis';
 import {
   ASSET_ID_RE,
+  AllowedContentType,
   ComparisonResult,
   HealthResponse,
   HealthStatusKind,
@@ -40,9 +41,12 @@ import {
   INGESTION_SOURCE_LABELS,
   InfrastructureType,
   IngestionSource,
+  MAX_IMAGE_DIMENSION,
+  MAX_UPLOAD_BYTES,
   RealInspectionResult,
   RiskTier,
   TelemetryPacket,
+  resolveImageContentType,
   validateUploadCandidate,
 } from '../lib/inspectionContract';
 import {
@@ -187,6 +191,12 @@ export function InspectTab({
   // Manual Frame & Judge Calibration state
   const [mode, setMode] = useState<'real-upload' | 'demo-sample'>('real-upload');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [preparedUpload, setPreparedUpload] = useState<{
+    blob: Blob;
+    contentType: AllowedContentType;
+    resized: boolean;
+  } | null>(null);
+  const [dragActive, setDragActive] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [imageDims, setImageDims] = useState<{ width: number; height: number } | null>(null);
   const [selectedSamplePath, setSelectedSamplePath] = useState<string>(SAMPLE_FRAMES[2].path);
@@ -204,6 +214,9 @@ export function InspectTab({
   const [error, setError] = useState<string | null>(null);
   const [lastResult, setLastResult] = useState<RealInspectionResult | null>(null);
   const [showPasscodeInput, setShowPasscodeInput] = useState(authConfigured);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const resultCardRef = useRef<HTMLDivElement | null>(null);
+  const traceSectionRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (authConfigured) setShowPasscodeInput(true);
@@ -357,47 +370,122 @@ export function InspectTab({
     }
   };
 
+  const processSelectedFile = useCallback(
+    (file: File | null) => {
+      setError(null);
+      setLastResult(null);
+      setTracePoints([]);
+      setPreparedUpload(null);
+      if (previewUrl) {
+        URL.revokeObjectURL(previewUrl);
+        setPreviewUrl(null);
+      }
+      setImageDims(null);
+
+      if (!file) {
+        setSelectedFile(null);
+        return;
+      }
+
+      const resolvedType = resolveImageContentType(file);
+      if (!resolvedType) {
+        setSelectedFile(null);
+        setError('Only JPEG (.jpg, .jpeg), PNG (.png), and WebP (.webp) images are accepted.');
+        return;
+      }
+
+      if (file.size < 1024) {
+        setSelectedFile(null);
+        setError(`Image is too small (${file.size} bytes). Minimum size is 1 KB.`);
+        return;
+      }
+
+      const objUrl = URL.createObjectURL(file);
+      setSelectedFile(file);
+      setPreviewUrl(objUrl);
+      if (!inspectionName.trim()) {
+        setInspectionName(file.name.replace(/\.[^.]+$/, ''));
+      }
+
+      const img = new window.Image();
+      img.onload = async () => {
+        const naturalW = img.naturalWidth;
+        const naturalH = img.naturalHeight;
+        setImageDims({ width: naturalW, height: naturalH });
+
+        if (naturalW < 160 || naturalH < 160) {
+          setError(`Image dimensions (${naturalW}×${naturalH}) are below the 160×160 px minimum.`);
+          return;
+        }
+
+        const needsResize =
+          naturalW > MAX_IMAGE_DIMENSION ||
+          naturalH > MAX_IMAGE_DIMENSION ||
+          file.size > MAX_UPLOAD_BYTES;
+
+        if (needsResize) {
+          try {
+            const maxTarget = 2048;
+            const scale = Math.min(1, maxTarget / Math.max(naturalW, naturalH));
+            const outW = Math.max(160, Math.round(naturalW * scale));
+            const outH = Math.max(160, Math.round(naturalH * scale));
+            const canvas = document.createElement('canvas');
+            canvas.width = outW;
+            canvas.height = outH;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) throw new Error('Canvas unavailable');
+            ctx.drawImage(img, 0, 0, outW, outH);
+            const blob = await new Promise<Blob>((resolve, reject) => {
+              canvas.toBlob(
+                (b) => (b ? resolve(b) : reject(new Error('Failed to compress oversized photo.'))),
+                'image/jpeg',
+                0.9,
+              );
+            });
+            if (blob.size > MAX_UPLOAD_BYTES) {
+              setError(`Compressed image still exceeds the 12 MB upload limit (${(blob.size / (1024 * 1024)).toFixed(2)} MB).`);
+              return;
+            }
+            setImageDims({ width: outW, height: outH });
+            setPreparedUpload({ blob, contentType: 'image/jpeg', resized: true });
+          } catch (resizeErr) {
+            setError(
+              resizeErr instanceof Error
+                ? resizeErr.message
+                : `Image exceeds ${MAX_IMAGE_DIMENSION} px or 12 MB limit and could not be resized.`,
+            );
+          }
+          return;
+        }
+
+        const basicError = validateUploadCandidate(file, { width: naturalW, height: naturalH });
+        if (basicError) {
+          setError(basicError);
+        } else {
+          setPreparedUpload({ blob: file, contentType: resolvedType, resized: false });
+        }
+      };
+      img.onerror = () => {
+        setError('Could not decode selected file as a valid JPEG, PNG, or WebP image.');
+      };
+      img.src = objUrl;
+    },
+    [inspectionName, previewUrl],
+  );
+
   const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
-    setError(null);
-    setLastResult(null);
-    setTracePoints([]);
-    const file = e.target.files?.[0] ?? null;
-    if (previewUrl) {
-      URL.revokeObjectURL(previewUrl);
-      setPreviewUrl(null);
-    }
-    setImageDims(null);
+    processSelectedFile(e.target.files?.[0] ?? null);
+  };
 
-    if (!file) {
-      setSelectedFile(null);
-      return;
+  const handleDropFile = (e: DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setDragActive(false);
+    const dropped = e.dataTransfer.files?.[0] ?? null;
+    if (dropped) {
+      setMode('real-upload');
+      processSelectedFile(dropped);
     }
-
-    const basicError = validateUploadCandidate(file);
-    if (basicError) {
-      setSelectedFile(null);
-      setError(basicError);
-      return;
-    }
-
-    const objUrl = URL.createObjectURL(file);
-    setSelectedFile(file);
-    setPreviewUrl(objUrl);
-    if (!inspectionName.trim()) {
-      setInspectionName(file.name.replace(/\.[^.]+$/, ''));
-    }
-
-    const img = new window.Image();
-    img.onload = () => {
-      const dims = { width: img.naturalWidth, height: img.naturalHeight };
-      setImageDims(dims);
-      const dimError = validateUploadCandidate(file, dims);
-      if (dimError) setError(dimError);
-    };
-    img.onerror = () => {
-      setError('Could not decode selected file as a valid JPEG, PNG, or WebP image.');
-    };
-    img.src = objUrl;
   };
 
   const handleSubmitManual = async () => {
@@ -421,28 +509,38 @@ export function InspectTab({
       calOverride = parsed;
     }
 
+    if (mode === 'real-upload' && !selectedFile) {
+      setError('No image selected yet — choose a JPEG, PNG, or WebP frame above, or load a Judge Reference Frame.');
+      fileInputRef.current?.focus();
+      return;
+    }
+
     setSubmitting(true);
     setProgress('Preparing presigned upload & deterministic analysis...');
     try {
       let fileBlob: Blob;
       let filename: string;
-      let contentType: 'image/jpeg' | 'image/png' | 'image/webp' = 'image/jpeg';
+      let contentType: AllowedContentType = 'image/jpeg';
       let ingestionSource: IngestionSource = 'manual_upload';
 
       if (mode === 'real-upload') {
         if (!selectedFile) {
           throw new Error('Choose a JPEG, PNG, or WebP concrete/underwater image first.');
         }
-        const validationError = validateUploadCandidate(selectedFile, imageDims ?? undefined);
-        if (validationError) throw new Error(validationError);
-        fileBlob = selectedFile;
+        if (preparedUpload) {
+          fileBlob = preparedUpload.blob;
+          contentType = preparedUpload.contentType;
+        } else {
+          const fallbackType = resolveImageContentType(selectedFile);
+          if (!fallbackType) {
+            throw new Error('Only JPEG (.jpg, .jpeg), PNG (.png), and WebP (.webp) images are accepted.');
+          }
+          const validationError = validateUploadCandidate(selectedFile, imageDims ?? undefined);
+          if (validationError) throw new Error(validationError);
+          fileBlob = selectedFile;
+          contentType = fallbackType;
+        }
         filename = selectedFile.name;
-        contentType =
-          selectedFile.type === 'image/png'
-            ? 'image/png'
-            : selectedFile.type === 'image/webp'
-              ? 'image/webp'
-              : 'image/jpeg';
       } else {
         const resp = await fetch(selectedSamplePath);
         if (!resp.ok) throw new Error(`Could not load ${selectedSamplePath}`);
@@ -475,6 +573,9 @@ export function InspectTab({
       setLastResult(result);
       setProgress(null);
       onRealAnalysisComplete(result);
+      window.requestAnimationFrame(() => {
+        resultCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      });
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Unable to run inspection analysis.';
       setError(msg);
@@ -748,26 +849,76 @@ export function InspectTab({
           </div>
 
           {mode === 'real-upload' ? (
-            <div className="space-y-3">
+            <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                setDragActive(true);
+              }}
+              onDragLeave={() => setDragActive(false)}
+              onDrop={handleDropFile}
+              className={`space-y-3 rounded-lg border-2 border-dashed p-3.5 transition-colors ${
+                dragActive
+                  ? 'border-sky-600 bg-sky-50/70 dark:border-cyan-400 dark:bg-cyan-950/30'
+                  : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B12]'
+              }`}
+            >
               <label htmlFor="real-image-file-input" className="block text-sm font-semibold text-slate-900 dark:text-slate-100">
-                Select Concrete / Underwater Image
+                Select or Drop Concrete / Underwater Image
               </label>
               <input
+                ref={fileInputRef}
                 id="real-image-file-input"
                 type="file"
                 accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
                 onChange={handleFileChange}
-                className="block w-full min-h-[44px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B12] px-3 py-2 text-sm text-slate-900 dark:text-slate-100 file:mr-3 file:rounded-md file:border-0 file:bg-sky-700 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white dark:file:bg-cyan-500 dark:file:text-slate-950 cursor-pointer"
+                className="block w-full min-h-[44px] rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#0F1623] px-3 py-2 text-sm text-slate-900 dark:text-slate-100 file:mr-3 file:rounded-md file:border-0 file:bg-sky-700 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white dark:file:bg-cyan-500 dark:file:text-slate-950 cursor-pointer"
               />
-              {selectedFile && (
-                <p className="font-mono text-xs text-slate-600 dark:text-slate-400">
-                  Selected: {selectedFile.name} · {(selectedFile.size / 1024).toFixed(1)} KB
-                  {imageDims ? ` · ${imageDims.width}×${imageDims.height} px` : ''}
+              {selectedFile ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-slate-600 dark:text-slate-400">
+                  <span>
+                    Selected: {selectedFile.name} · {( (preparedUpload?.blob.size ?? selectedFile.size) / 1024).toFixed(1)} KB
+                    {imageDims ? ` · ${imageDims.width}×${imageDims.height} px` : ''}
+                    {preparedUpload?.resized ? ' (auto-optimized)' : ''}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      processSelectedFile(null);
+                      if (fileInputRef.current) fileInputRef.current.value = '';
+                    }}
+                    className="text-rose-700 dark:text-rose-300 hover:underline cursor-pointer"
+                  >
+                    Clear file
+                  </button>
+                </div>
+              ) : (
+                <p className="text-xs text-slate-600 dark:text-slate-400">
+                  Drag &amp; drop a photo here, choose a file above, or{' '}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode('demo-sample');
+                      setError(null);
+                    }}
+                    className="font-semibold text-sky-700 dark:text-cyan-400 hover:underline cursor-pointer"
+                  >
+                    switch to a Judge Reference Frame
+                  </button>
+                  .
                 </p>
+              )}
+              {previewUrl && traceMode === 'auto' && (
+                <div className="overflow-hidden rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-950">
+                  <img
+                    src={previewUrl}
+                    alt="Selected inspection frame preview"
+                    className="block max-h-48 w-auto max-w-full object-contain mx-auto"
+                  />
+                </div>
               )}
             </div>
           ) : (
-            <div className="space-y-2">
+            <div className="space-y-3">
               <label htmlFor="inspect-sample-select" className="block text-sm font-medium text-slate-900 dark:text-slate-100">
                 Select Reference Frame from <span className="font-mono">/samples/</span>
               </label>
@@ -786,11 +937,23 @@ export function InspectTab({
                   </option>
                 ))}
               </select>
+              {traceMode === 'auto' && (
+                <div className="overflow-hidden rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-950">
+                  <img
+                    src={selectedSamplePath}
+                    alt="Selected reference frame preview"
+                    className="block max-h-44 w-auto max-w-full object-contain mx-auto"
+                  />
+                </div>
+              )}
             </div>
           )}
 
           {/* Centerline Trace Mode Toggle + CrackTraceEditor */}
-          <div className="space-y-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B12] p-4">
+          <div
+            ref={traceSectionRef}
+            className="space-y-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B12] p-4"
+          >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
                 Centerline Mode
@@ -934,16 +1097,21 @@ export function InspectTab({
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={() => void handleSubmitManual()}
-            disabled={submitting}
-            data-testid="run-manual-analysis-btn"
-            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg bg-sky-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-sky-800 dark:bg-cyan-500 dark:text-slate-950 dark:hover:bg-cyan-400 disabled:opacity-60 transition-colors cursor-pointer whitespace-nowrap"
-          >
-            <Play className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{submitting ? 'Analyzing Frame...' : 'Upload & Run Deterministic Analysis'}</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={() => void handleSubmitManual()}
+              disabled={submitting}
+              data-testid="run-manual-analysis-btn"
+              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg bg-sky-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-sky-800 dark:bg-cyan-500 dark:text-slate-950 dark:hover:bg-cyan-400 disabled:opacity-60 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <Play className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{submitting ? 'Analyzing Frame...' : 'Upload & Run Deterministic Analysis'}</span>
+            </button>
+            <span className="font-mono text-xs text-slate-600 dark:text-slate-400">
+              Asset: {assetId || 'DAM-SPILLWAY-01'} · Depth: {waterDepthM.toFixed(1)} m
+            </span>
+          </div>
 
           {progress && (
             <p className="font-mono text-xs text-sky-800 dark:text-cyan-300" role="status">
@@ -954,15 +1122,29 @@ export function InspectTab({
           {error && (
             <div role="alert" className="rounded-lg border border-rose-400 dark:border-rose-700 bg-rose-100 dark:bg-rose-950/50 p-4 text-sm text-rose-950 dark:text-rose-200 flex items-start gap-2.5">
               <AlertCircle className="h-5 w-5 shrink-0 mt-0.5" aria-hidden="true" />
-              <div>
-                <p className="font-semibold">Analysis Failed</p>
-                <p className="mt-1">{error}</p>
+              <div className="space-y-2">
+                <p className="font-semibold">Analysis Not Started</p>
+                <p>{error}</p>
+                {mode === 'real-upload' && !selectedFile && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode('demo-sample');
+                      setError(null);
+                    }}
+                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-md border border-rose-400 dark:border-rose-600 bg-white dark:bg-[#070B12] px-3 py-1 text-xs font-semibold text-slate-900 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                  >
+                    <ImageIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Load Judge Reference Frame Instead</span>
+                  </button>
+                )}
               </div>
             </div>
           )}
 
           {lastResult && (
             <div
+              ref={resultCardRef}
               data-testid="screening-result-card"
               className="rounded-xl border border-emerald-500 dark:border-emerald-700 bg-white dark:bg-[#070B12] p-5 space-y-4"
             >
@@ -973,7 +1155,7 @@ export function InspectTab({
                     Measurement Output · <span className="font-mono">{lastResult.id}</span>
                   </h3>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <RiskTierBadge tier={lastResult.risk_tier} index={lastResult.risk_index} />
                   {lastResult.crack_max_width_mm !== undefined && (
                     <SeverityBadge
@@ -1019,11 +1201,26 @@ export function InspectTab({
                 </div>
               </dl>
 
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-mono text-slate-600 dark:text-slate-400 border-t border-slate-200 dark:border-slate-800 pt-2">
-                <span>Cal: {lastResult.calibration_source ?? '—'} ({lastResult.calibration_mm_per_px?.toFixed(4) ?? '—'} mm/px)</span>
-                <span>Trace: {lastResult.trace_source ?? '—'}</span>
-                <span>Confidence: {lastResult.confidence ?? 0}%</span>
-                <span>Status: {lastResult.status}</span>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-slate-600 dark:text-slate-400 border-t border-slate-200 dark:border-slate-800 pt-2">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                  <span>File: {lastResult.filename}</span>
+                  <span>Cal: {lastResult.calibration_source ?? '—'} ({lastResult.calibration_mm_per_px?.toFixed(4) ?? '—'} mm/px)</span>
+                  <span>Trace: {lastResult.trace_source ?? '—'}</span>
+                  <span>Confidence: {lastResult.confidence ?? 0}%</span>
+                  <span>Status: {lastResult.status}</span>
+                </div>
+                {activeManualImageSrc && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTraceMode('manual');
+                      traceSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    }}
+                    className="font-sans text-xs font-semibold text-sky-700 dark:text-cyan-400 hover:underline cursor-pointer"
+                  >
+                    Refine with Manual Trace
+                  </button>
+                )}
               </div>
             </div>
           )}

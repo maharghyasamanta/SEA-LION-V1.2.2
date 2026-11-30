@@ -61,57 +61,66 @@ export function CrackTraceEditor({
       </div>
 
       <div
-        ref={containerRef}
-        onClick={handleClick}
-        role="button"
-        tabIndex={0}
-        aria-label="Interactive crack centerline trace canvas. Click points along the crack."
-        onKeyDown={(e) => {
-          if (e.key === 'Backspace' && points.length > 0) {
-            onChange(points.slice(0, -1));
-          }
-        }}
-        className={`relative overflow-hidden rounded-lg border border-slate-400 dark:border-slate-700 bg-slate-950 select-none ${
-          disabled ? 'opacity-70 cursor-not-allowed' : 'cursor-crosshair'
-        }`}
+        className="flex justify-center overflow-hidden rounded-lg border border-slate-400 dark:border-slate-700 bg-slate-950 select-none"
       >
-        <img
-          src={imageSrc}
-          alt={alt}
-          draggable={false}
-          className="block w-full h-auto max-h-72 object-contain mx-auto pointer-events-none"
-        />
-        <svg
-          viewBox="0 0 100 100"
-          preserveAspectRatio="none"
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 h-full w-full"
+        <div
+          ref={containerRef}
+          onClick={handleClick}
+          role="button"
+          tabIndex={0}
+          aria-label="Interactive crack centerline trace canvas. Click points along the crack."
+          onKeyDown={(e) => {
+            if (e.key === 'Backspace' && points.length > 0) {
+              onChange(points.slice(0, -1));
+            }
+          }}
+          className={`relative inline-block max-w-full ${
+            disabled ? 'opacity-70 cursor-not-allowed' : 'cursor-crosshair'
+          }`}
         >
-          {points.length >= 2 && (
-            <polyline
-              points={svgPoints}
-              fill="none"
-              stroke="#22D3EE"
-              strokeWidth="1.8"
-              vectorEffect="non-scaling-stroke"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          )}
-          {points.map(([x, y], idx) => (
-            <circle
-              key={`${idx}-${x}-${y}`}
-              cx={x * 100}
-              cy={y * 100}
-              r="1.3"
-              fill={idx === 0 ? '#4ADE80' : '#22D3EE'}
-              stroke="#070B12"
-              strokeWidth="0.4"
-              vectorEffect="non-scaling-stroke"
-            />
-          ))}
-        </svg>
+          <img
+            src={imageSrc}
+            alt={alt}
+            draggable={false}
+            className="block max-h-72 max-w-full w-auto h-auto pointer-events-none"
+          />
+          <svg
+            viewBox="0 0 100 100"
+            preserveAspectRatio="none"
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 h-full w-full"
+          >
+            {points.length >= 2 && (
+              <polyline
+                points={svgPoints}
+                fill="none"
+                stroke="#22D3EE"
+                strokeWidth="2.2"
+                vectorEffect="non-scaling-stroke"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            )}
+            {points.map(([x, y], idx) => (
+              <circle
+                key={`${idx}-${x}-${y}`}
+                cx={x * 100}
+                cy={y * 100}
+                r="1.6"
+                fill={idx === 0 ? '#4ADE80' : '#22D3EE'}
+                stroke="#070B12"
+                strokeWidth="0.6"
+                vectorEffect="non-scaling-stroke"
+              />
+            ))}
+          </svg>
+        </div>
       </div>
+      {points.length === 1 && (
+        <p className="font-mono text-[11px] text-amber-700 dark:text-amber-300">
+          1 point placed — click at least 1 more point along the crack to complete the centerline.
+        </p>
+      )}
     </div>
   );
 }

@@ -217,6 +217,7 @@ export async function presignAndAnalyzeInspection({
     body: JSON.stringify({
       image_key: presignData.key,
       asset_id: assetId,
+      filename,
       water_depth_m: waterDepthM,
       trace: trace && trace.length >= 2 ? trace : undefined,
       auto_detect: autoDetect,
