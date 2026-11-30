@@ -24,6 +24,7 @@ import {
 import { DEFAULT_THRESHOLDS, SeverityThresholds } from './lib/crackAnalysis';
 import { HealthResponse, HealthStatusKind, RealInspectionResult } from './lib/inspectionContract';
 import { fetchInspections, probeHealthStatus } from './lib/realApi';
+import { SceneId } from './lib/sim/engineTypes';
 import { ChunkErrorBoundary } from './components/ChunkErrorBoundary';
 import { OverviewTab } from './components/OverviewTab';
 import { ShowcaseTab } from './components/ShowcaseTab';
@@ -440,6 +441,19 @@ export default function App() {
             onCompareRecord={(rec) => {
               setComparePreselectId(rec.id);
               handleSelectTab('compare');
+            }}
+            onOpenSimulationScene={(sceneId) => {
+              if (typeof window !== 'undefined') {
+                const url = new URL(window.location.href);
+                url.searchParams.set('tab', 'showcase');
+                if (sceneId === 'dam') {
+                  url.searchParams.delete('scene');
+                } else {
+                  url.searchParams.set('scene', sceneId);
+                }
+                window.history.replaceState({}, '', url.toString());
+              }
+              handleSelectTab('simulation');
             }}
           />
         )}

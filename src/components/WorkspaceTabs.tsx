@@ -53,6 +53,14 @@ import {
   presignAndAnalyzeInspection,
   simulateEdgeDropFrame,
 } from '../lib/realApi';
+import {
+  HISTORY_CATEGORY_OPTIONS,
+  HistoryCategoryId,
+  UnifiedHistoryEntry,
+  buildUnifiedHistoryEntries,
+  filterUnifiedHistoryEntries,
+} from '../lib/historyCatalog';
+import { SceneId } from '../lib/sim/engineTypes';
 import { CrackTraceEditor } from './CrackTraceEditor';
 import { SeverityBadge } from './SeverityBadge';
 
@@ -1128,6 +1136,7 @@ interface HistoryTabProps {
   loading: boolean;
   autoSyncActive: boolean;
   onCompareRecord?: (record: RealInspectionResult) => void;
+  onOpenSimulationScene?: (sceneId: SceneId) => void;
 }
 
 export function HistoryTab({
@@ -1139,37 +1148,65 @@ export function HistoryTab({
   loading,
   autoSyncActive,
   onCompareRecord,
+  onOpenSimulationScene,
 }: HistoryTabProps) {
+  const [category, setCategory] = useState<HistoryCategoryId>('all');
   const [search, setSearch] = useState('');
   const [infraFilter, setInfraFilter] = useState<string>('all');
   const [ingestionFilter, setIngestionFilter] = useState<string>('all');
+  const [telemetryPackets, setTelemetryPackets] = useState<TelemetryPacket[]>([]);
   const [selectedRecord, setSelectedRecord] = useState<RealInspectionResult | null>(null);
+  const [selectedEntry, setSelectedEntry] = useState<UnifiedHistoryEntry | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
 
-  const filtered = records.filter((rec) => {
-    if (infraFilter !== 'all' && rec.infrastructureType !== infraFilter) return false;
-    if (ingestionFilter !== 'all' && (rec.ingestion_source ?? 'manual_upload') !== ingestionFilter) {
-      return false;
+  const loadTelemetryHistory = useCallback(async () => {
+    try {
+      const res = await fetchLatestTelemetry({ apiBase, accessToken });
+      setTelemetryPackets(res.packets);
+    } catch {
+      // Keep existing telemetry packets if offline
     }
-    if (search.trim()) {
-      const q = search.trim().toLowerCase();
-      const hay = `${rec.id} ${rec.asset_id ?? ''} ${rec.filename} ${rec.inspectionName ?? ''} ${rec.locationLabel ?? ''}`.toLowerCase();
-      if (!hay.includes(q)) return false;
-    }
-    return true;
+  }, [accessToken, apiBase]);
+
+  useEffect(() => {
+    void loadTelemetryHistory();
+  }, [loadTelemetryHistory]);
+
+  const allEntries = buildUnifiedHistoryEntries({
+    records,
+    telemetryPackets,
+    thresholds,
   });
 
-  const handleSelectRow = async (rec: RealInspectionResult) => {
-    setSelectedRecord(rec);
-    setDetailLoading(true);
-    try {
-      const fresh = await fetchInspectionById({ id: rec.id, apiBase, accessToken });
-      setSelectedRecord(fresh);
-    } catch {
-      // Fall back to already loaded record
-    } finally {
-      setDetailLoading(false);
+  const countsByCategory = new Map<HistoryCategoryId, number>();
+  for (const entry of allEntries) {
+    countsByCategory.set(entry.category, (countsByCategory.get(entry.category) ?? 0) + 1);
+  }
+
+  const filtered = filterUnifiedHistoryEntries(allEntries, {
+    category,
+    infraFilter,
+    sourceFilter: ingestionFilter,
+    search,
+  });
+
+  const handleSelectEntry = async (entry: UnifiedHistoryEntry) => {
+    if (entry.cvRecord) {
+      setSelectedEntry(null);
+      setSelectedRecord(entry.cvRecord);
+      setDetailLoading(true);
+      try {
+        const fresh = await fetchInspectionById({ id: entry.cvRecord.id, apiBase, accessToken });
+        setSelectedRecord(fresh);
+      } catch {
+        // Fall back to already loaded record
+      } finally {
+        setDetailLoading(false);
+      }
+      return;
     }
+    setSelectedRecord(null);
+    setSelectedEntry(entry);
   };
 
   return (
@@ -1183,7 +1220,7 @@ export function HistoryTab({
           <div className="flex items-center gap-2.5">
             <HistoryIcon className="h-5 w-5 text-sky-700 dark:text-cyan-400" aria-hidden="true" />
             <h1 className="text-xl font-bold text-slate-950 dark:text-slate-50">
-              Persisted Inspection History
+              Inspection &amp; Mission History
             </h1>
             <span className="font-mono text-xs text-slate-600 dark:text-slate-400">
               {autoSyncActive ? '· Auto-Sync 4s' : '· Auto-Sync Paused'}
@@ -1191,13 +1228,47 @@ export function HistoryTab({
           </div>
           <button
             type="button"
-            onClick={onRefresh}
+            onClick={() => {
+              onRefresh();
+              void loadTelemetryHistory();
+            }}
             disabled={loading}
             className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B12] px-3.5 py-2 text-xs font-semibold text-slate-900 dark:text-slate-100 hover:bg-slate-200 dark:hover:bg-slate-800 cursor-pointer"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
             <span>Refresh</span>
           </button>
+        </div>
+
+        {/* All History Types Selector Strip */}
+        <div
+          role="group"
+          aria-label="History Type Filter"
+          className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-300 dark:border-slate-800 bg-white dark:bg-[#070B12] p-2.5"
+        >
+          <span className="font-mono text-xs uppercase tracking-wider text-slate-600 dark:text-slate-400 px-1">
+            HISTORY TYPE:
+          </span>
+          {HISTORY_CATEGORY_OPTIONS.map((opt) => {
+            const active = category === opt.id;
+            const count = opt.id === 'all' ? allEntries.length : (countsByCategory.get(opt.id) ?? 0);
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setCategory(opt.id)}
+                aria-pressed={active}
+                data-history-type={opt.id}
+                className={`min-h-[40px] rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                  active
+                    ? 'border-sky-700 bg-sky-700 text-white dark:border-cyan-400 dark:bg-cyan-500 dark:text-slate-950'
+                    : 'border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#0F1623] text-slate-800 dark:text-slate-200 hover:border-sky-600 dark:hover:border-cyan-400'
+                }`}
+              >
+                {opt.label} ({count})
+              </button>
+            );
+          })}
         </div>
 
         <div className="grid gap-3 sm:grid-cols-3">
@@ -1207,7 +1278,7 @@ export function HistoryTab({
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search asset, ID, filename..."
+              placeholder="Search asset, ID, target, scene..."
               aria-label="Search inspections"
               className="w-full min-h-[44px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B12] pl-9 pr-3 py-2 text-sm text-slate-950 dark:text-slate-100"
             />
@@ -1235,7 +1306,7 @@ export function HistoryTab({
             onChange={(e) => setIngestionFilter(e.target.value)}
             className="w-full min-h-[44px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B12] px-3 py-2 text-sm text-slate-950 dark:text-slate-100"
           >
-            <option value="all">All Ingestion Sources</option>
+            <option value="all">All Ingestion &amp; Log Sources</option>
             {(Object.entries(INGESTION_SOURCE_LABELS) as [IngestionSource, string][]).map(
               ([val, label]) => (
                 <option key={val} value={val}>
@@ -1243,18 +1314,18 @@ export function HistoryTab({
                 </option>
               ),
             )}
+            <option value="telemetry">ROV Telemetry Feed</option>
+            <option value="simulation">Simulation Scene (Fictional)</option>
           </select>
         </div>
 
         {filtered.length === 0 ? (
           <div className="rounded-lg border border-dashed border-slate-400 dark:border-slate-700 bg-white dark:bg-[#070B12] p-6 space-y-2">
             <p className="text-base font-semibold text-slate-900 dark:text-slate-100">
-              {records.length === 0
-                ? 'No inspection records stored yet.'
-                : 'No records match your current filters.'}
+              No history entries match your current filters.
             </p>
             <p className="text-sm text-slate-700 dark:text-slate-300">
-              Simulate an ROV drop frame or upload an image in the Inspect tab to persist measurements across refreshes.
+              Switch History Type or reset filters to view persisted CV inspections, ROV telemetry packets, and all 7 simulation domain logs.
             </p>
           </div>
         ) : (
@@ -1262,74 +1333,76 @@ export function HistoryTab({
             <table className="w-full text-left text-sm">
               <thead>
                 <tr className="border-b border-slate-300 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-400">
-                  <th className="py-2 pr-4">Asset / Frame</th>
-                  <th className="py-2 pr-4">Ingestion Source</th>
-                  <th className="py-2 pr-4">P90 Width &amp; Aperture Band</th>
-                  <th className="py-2 pr-4">Composite Risk</th>
+                  <th className="py-2 pr-4">Asset / Target / Packet</th>
+                  <th className="py-2 pr-4">Source &amp; Provenance</th>
+                  <th className="py-2 pr-4">Reading &amp; Severity</th>
+                  <th className="py-2 pr-4">Risk / Context</th>
                   <th className="py-2 pr-4">Status</th>
                   <th className="py-2 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody>
-                {filtered.map((rec) => {
-                  const p90Width = rec.crack_max_width_mm ?? rec.widthMm;
+                {filtered.map((entry) => {
+                  const rec = entry.cvRecord;
+                  const provCls =
+                    entry.provenanceLabel === 'PERSISTED'
+                      ? 'border-emerald-500/70 bg-emerald-100 text-emerald-900 dark:border-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-200'
+                      : entry.provenanceLabel === 'TELEMETRY'
+                        ? 'border-sky-500/70 bg-sky-100 text-sky-900 dark:border-cyan-700 dark:bg-cyan-950/60 dark:text-cyan-200'
+                        : 'border-amber-500/70 bg-amber-100 text-amber-900 dark:border-amber-700 dark:bg-amber-950/60 dark:text-amber-200';
                   return (
                     <tr
-                      key={rec.id}
+                      key={entry.uid}
                       className="border-b border-slate-200 dark:border-slate-800/60 hover:bg-white/60 dark:hover:bg-slate-800/40"
                     >
                       <td className="py-3 pr-4">
                         <p className="font-semibold text-slate-950 dark:text-slate-50">
-                          {rec.asset_id ?? 'UNASSIGNED'} · {rec.inspectionName || rec.filename}
+                          {entry.title}
                         </p>
                         <p className="font-mono text-xs text-slate-600 dark:text-slate-400">
-                          {rec.id} · {new Date(rec.createdAt).toLocaleString()}
+                          {entry.subtitle}
                         </p>
                       </td>
-                      <td className="py-3 pr-4 font-mono text-xs text-slate-800 dark:text-slate-200">
-                        {rec.ingestion_source
-                          ? INGESTION_SOURCE_LABELS[rec.ingestion_source]
-                          : rec.dataSource === 'demo-synthetic'
-                            ? 'Judge Sample'
-                            : 'Manual Upload'}
+                      <td className="py-3 pr-4">
+                        <div className="flex flex-col items-start gap-1">
+                          <span className="font-mono text-xs text-slate-800 dark:text-slate-200">
+                            {entry.sourceLabel}
+                          </span>
+                          <span className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold ${provCls}`}>
+                            {entry.provenanceLabel}
+                          </span>
+                        </div>
                       </td>
                       <td className="py-3 pr-4 font-mono tabular-nums text-xs sm:text-sm">
-                        {p90Width !== undefined ? (
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span>{p90Width.toFixed(2)} mm</span>
-                            <SeverityBadge
-                              severity={classifySeverity(p90Width, thresholds)}
-                              size="sm"
-                            />
-                          </div>
-                        ) : rec.crackWidthPx !== undefined ? (
-                          <span>{rec.crackWidthPx.toFixed(1)} px</span>
-                        ) : (
-                          '—'
-                        )}
-                      </td>
-                      <td className="py-3 pr-4">
-                        <div className="flex flex-col gap-1">
-                          <RiskTierBadge tier={rec.risk_tier} index={rec.risk_index} />
-                          {rec.water_loss_liters_per_day !== undefined && (
-                            <span className="font-mono tabular-nums text-[11px] text-slate-600 dark:text-slate-400">
-                              {rec.water_loss_liters_per_day.toFixed(0)} L/day
-                            </span>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span>{entry.primaryMetric}</span>
+                          {entry.severity && (
+                            <SeverityBadge severity={entry.severity} size="sm" />
                           )}
                         </div>
                       </td>
-                      <td className="py-3 pr-4 font-mono text-xs">{rec.status}</td>
+                      <td className="py-3 pr-4">
+                        <div className="flex flex-col gap-1">
+                          {rec ? (
+                            <RiskTierBadge tier={rec.risk_tier} index={rec.risk_index} />
+                          ) : null}
+                          <span className="font-mono tabular-nums text-[11px] text-slate-600 dark:text-slate-400">
+                            {entry.secondaryLabel}
+                          </span>
+                        </div>
+                      </td>
+                      <td className="py-3 pr-4 font-mono text-xs">{entry.statusLabel}</td>
                       <td className="py-3 text-right">
                         <div className="inline-flex items-center gap-2">
                           <button
                             type="button"
-                            onClick={() => void handleSelectRow(rec)}
+                            onClick={() => void handleSelectEntry(entry)}
                             className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B12] px-3 py-1.5 text-xs font-semibold text-slate-900 dark:text-slate-100 hover:border-sky-600 dark:hover:border-cyan-400 cursor-pointer whitespace-nowrap"
                           >
                             <Eye className="h-3.5 w-3.5" aria-hidden="true" />
                             <span>View</span>
                           </button>
-                          {onCompareRecord && (
+                          {rec && onCompareRecord && (
                             <button
                               type="button"
                               onClick={() => onCompareRecord(rec)}
@@ -1337,6 +1410,16 @@ export function HistoryTab({
                             >
                               <GitCompare className="h-3.5 w-3.5" aria-hidden="true" />
                               <span>Compare</span>
+                            </button>
+                          )}
+                          {entry.simulationTarget && onOpenSimulationScene && (
+                            <button
+                              type="button"
+                              onClick={() => onOpenSimulationScene(entry.simulationTarget!.sceneId)}
+                              className="inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B12] px-3 py-1.5 text-xs font-semibold text-amber-800 dark:text-amber-300 hover:border-amber-500 cursor-pointer whitespace-nowrap"
+                            >
+                              <Play className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>Open Scene</span>
                             </button>
                           )}
                         </div>
@@ -1418,6 +1501,136 @@ export function HistoryTab({
                     <li key={lim}>{lim}</li>
                   ))}
                 </ul>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {selectedEntry && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="History Entry Detail"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+        >
+          <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B1220] p-6 space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-bold text-slate-950 dark:text-slate-50">
+                  {selectedEntry.title}
+                </h2>
+                <p className="font-mono text-xs text-slate-600 dark:text-slate-400">
+                  {selectedEntry.subtitle}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedEntry(null)}
+                aria-label="Close entry detail modal"
+                className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 cursor-pointer"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            {selectedEntry.telemetryPacket && (
+              <dl className="grid grid-cols-2 sm:grid-cols-4 gap-3 border-t border-slate-200 dark:border-slate-800 pt-3 text-xs">
+                <div>
+                  <dt className="text-slate-500">Depth &amp; Pressure</dt>
+                  <dd className="font-mono tabular-nums font-bold text-slate-950 dark:text-slate-50 mt-0.5">
+                    {selectedEntry.telemetryPacket.depth_m.toFixed(2)} m · {selectedEntry.telemetryPacket.pressure_kpa.toFixed(1)} kPa
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-slate-500">Piezo Acoustic Hiss</dt>
+                  <dd className="font-mono tabular-nums font-bold text-slate-950 dark:text-slate-50 mt-0.5">
+                    {selectedEntry.telemetryPacket.acoustic_hiss_pct.toFixed(1)}% ({selectedEntry.telemetryPacket.acoustic_state})
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-slate-500">Topside Shore Power</dt>
+                  <dd className="font-mono tabular-nums font-bold text-slate-950 dark:text-slate-50 mt-0.5">
+                    {selectedEntry.telemetryPacket.battery_voltage_v.toFixed(2)} V
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-slate-500">Thruster PWM (P/S/V)</dt>
+                  <dd className="font-mono tabular-nums font-bold text-slate-950 dark:text-slate-50 mt-0.5">
+                    {selectedEntry.telemetryPacket.thruster_port_pct}% / {selectedEntry.telemetryPacket.thruster_stbd_pct}% / {selectedEntry.telemetryPacket.thruster_vert_pct}%
+                  </dd>
+                </div>
+              </dl>
+            )}
+
+            {selectedEntry.simulationTarget && (
+              <div className="space-y-4">
+                <div className="rounded-lg border border-amber-500/70 bg-amber-100/80 dark:bg-amber-950/50 p-3 text-xs font-mono text-amber-950 dark:text-amber-200">
+                  SIMULATED — {selectedEntry.simulationTarget.sceneName}, fictional target log (not real measurements).
+                </div>
+
+                {selectedEntry.simulationTarget.sampleImagePath && (
+                  <div className="overflow-hidden rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-950">
+                    <img
+                      src={selectedEntry.simulationTarget.sampleImagePath}
+                      alt={selectedEntry.simulationTarget.label}
+                      className="block w-full h-auto max-h-[260px] object-contain mx-auto"
+                    />
+                  </div>
+                )}
+
+                <dl className="grid grid-cols-2 sm:grid-cols-4 gap-3 border-t border-slate-200 dark:border-slate-800 pt-3 text-xs">
+                  <div>
+                    <dt className="text-slate-500">Mission Scene</dt>
+                    <dd className="font-semibold text-slate-950 dark:text-slate-50 mt-0.5">
+                      {selectedEntry.simulationTarget.sceneShortLabel}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-slate-500">Target Class</dt>
+                    <dd className="font-semibold text-slate-950 dark:text-slate-50 mt-0.5">
+                      {selectedEntry.simulationTarget.targetClass}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-slate-500">Depth &amp; Reading</dt>
+                    <dd className="font-mono text-slate-950 dark:text-slate-50 mt-0.5">
+                      {selectedEntry.simulationTarget.depthM.toFixed(2)} m · {selectedEntry.simulationTarget.sizeLabel}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-slate-500">Severity</dt>
+                    <dd className="mt-0.5">
+                      <SeverityBadge severity={selectedEntry.simulationTarget.severity} size="sm" />
+                    </dd>
+                  </div>
+                </dl>
+
+                <p className="text-sm text-slate-700 dark:text-slate-300">
+                  {selectedEntry.simulationTarget.note}
+                </p>
+                {selectedEntry.simulationTarget.recommendation && (
+                  <p className="text-xs font-medium text-sky-800 dark:text-cyan-300">
+                    Suggested follow-up: {selectedEntry.simulationTarget.recommendation}
+                  </p>
+                )}
+
+                {onOpenSimulationScene && (
+                  <div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const sid = selectedEntry.simulationTarget!.sceneId;
+                        setSelectedEntry(null);
+                        onOpenSimulationScene(sid);
+                      }}
+                      className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-sky-700 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-800 dark:bg-cyan-500 dark:text-slate-950 dark:hover:bg-cyan-400 cursor-pointer"
+                    >
+                      <Play className="h-4 w-4" aria-hidden="true" />
+                      <span>Open {selectedEntry.simulationTarget.sceneShortLabel} Simulation</span>
+                    </button>
+                  </div>
+                )}
               </div>
             )}
           </div>
