@@ -504,6 +504,30 @@ export function buildRovThreeScene(opts: {
   drainInst.computeBoundingSphere();
   pvc.group.add(drainInst);
 
+  // Bottom PVC protective skid runners cradling lower sensors above seabed silt
+  const skidMat = makePartMat(pvc, {
+    color: 0xcbd5e1,
+    roughness: 0.58,
+    metalness: 0.06,
+  });
+  for (const sx of [-rx, rx]) {
+    const skid = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(0.16, 0.045, 2 * rz + 0.54)),
+      skidMat,
+    );
+    skid.position.set(sx, -ry - pipeR - 0.025, 0);
+    pvc.group.add(skid);
+    tagMesh(skid, 'pvc-frame');
+  }
+  // Upper-rail vertical thruster mounting riser bridge
+  const vertRiser = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(0.18, 0.14, 0.22)),
+    pvcJointMat,
+  );
+  vertRiser.position.set(0, ry + 0.07, -0.05);
+  pvc.group.add(vertRiser);
+  tagMesh(vertRiser, 'pvc-frame');
+
   // =========================================================================
   // 2. WATERPROOF USB ENDOSCOPE CAMERA (no acrylic dome cover, epoxy-sealed)
   // =========================================================================
@@ -795,7 +819,7 @@ export function buildRovThreeScene(opts: {
 
   const portRotor = buildPumpThruster('thruster-port', [-rx - 0.34, 0.02, -0.25], 'horizontal');
   const starboardRotor = buildPumpThruster('thruster-starboard', [rx + 0.34, 0.02, -0.25], 'horizontal');
-  const verticalRotor = buildPumpThruster('thruster-vertical', [0, ry + 0.06, -0.05], 'vertical');
+  const verticalRotor = buildPumpThruster('thruster-vertical', [0, ry + 0.16, -0.05], 'vertical');
 
   // =========================================================================
   // 7. PIEZO HYDROPHONE (small brass/ceramic disc + epoxy seal on lower rail)
@@ -836,6 +860,46 @@ export function buildRovThreeScene(opts: {
   pressCap.position.set(0, 0, -0.2);
   pressure.group.add(pressCap);
   tagMesh(pressCap, 'pressure-sensor');
+
+  // =========================================================================
+  // 8B. DOWNWARD UNDERWATER SONAR ALTIMETER (echosounder + ping cone)
+  // =========================================================================
+  const altimeter = registerPartGroup('sonar-altimeter', [-0.38, -ry - 0.04, 0.42]);
+  const altHousing = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.1, 0.09, 0.11, 18)),
+    makePartMat(altimeter, { color: 0x0f172a, roughness: 0.32, metalness: 0.45 }),
+  );
+  altimeter.group.add(altHousing);
+  tagMesh(altHousing, 'sonar-altimeter');
+
+  const altFace = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.082, 0.082, 0.03, 18)),
+    makePartMat(altimeter, {
+      color: 0x06b6d4,
+      roughness: 0.22,
+      metalness: 0.25,
+      emissive: 0x0891b2,
+      emissiveIntensity: 0.45,
+    }),
+  );
+  altFace.position.set(0, -0.06, 0);
+  altimeter.group.add(altFace);
+  tagMesh(altFace, 'sonar-altimeter');
+
+  const altPingConeMat = new THREE.MeshBasicMaterial({
+    color: 0x22d3ee,
+    transparent: true,
+    opacity: 0.28,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  trackedMaterials.push(altPingConeMat);
+  const altPingCone = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.035, 0.2, 0.14, 16, 1, true)),
+    altPingConeMat,
+  );
+  altPingCone.position.set(0, -0.14, 0);
+  altimeter.group.add(altPingCone);
 
   // =========================================================================
   // 9. TETHER CABLE (continuous catenary from ROV rear to dry topside shore unit)

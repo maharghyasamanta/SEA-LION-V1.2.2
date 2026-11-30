@@ -93,6 +93,67 @@ export const ROV_BOUNDS = {
   wallFaceXM: 1.0,
 } as const;
 
+export const SEABED_GUARD_CLEARANCE_M = 0.35;
+export const TANK_FLOOR_DEPTH_M = 1.0;
+export const TANK_GUARD_CLEARANCE_M = 0.12;
+
+export function computeTankAltitudeM(
+  depthM: number,
+  floorDepthM = TANK_FLOOR_DEPTH_M,
+): number {
+  return Number(Math.max(0, floorDepthM - depthM).toFixed(3));
+}
+
+export interface TankAltitudeGuardResult {
+  rov: RovState;
+  altitudeM: number;
+  blockedDive: boolean;
+  siltContactRisk: boolean;
+  recoveryThrustApplied: boolean;
+}
+
+export function applyTankAltitudeGuard(
+  rov: RovState,
+  intendedVy: number,
+  options: { guardEnabled?: boolean; floorDepthM?: number; clearanceM?: number } = {},
+): TankAltitudeGuardResult {
+  const guardEnabled = options.guardEnabled ?? true;
+  const floorDepthM = options.floorDepthM ?? TANK_FLOOR_DEPTH_M;
+  const clearanceM = options.clearanceM ?? TANK_GUARD_CLEARANCE_M;
+  const safeMaxDepthM = Number((floorDepthM - clearanceM).toFixed(3));
+  const clampedBase = clampRovPosition(rov);
+  let nextDepthM = clampedBase.depthM;
+  let blockedDive = false;
+  let recoveryThrustApplied = false;
+
+  if (guardEnabled) {
+    if (nextDepthM > safeMaxDepthM) {
+      nextDepthM = Number(Math.max(safeMaxDepthM, nextDepthM - 0.04).toFixed(3));
+      if (nextDepthM <= safeMaxDepthM + 0.002) {
+        nextDepthM = safeMaxDepthM;
+      }
+      recoveryThrustApplied = true;
+      blockedDive = intendedVy > 0;
+    } else if (nextDepthM >= safeMaxDepthM - 0.005 && intendedVy > 0) {
+      nextDepthM = safeMaxDepthM;
+      blockedDive = true;
+      recoveryThrustApplied = true;
+    }
+  }
+
+  const finalRov = { xM: clampedBase.xM, depthM: nextDepthM };
+  const altitudeM = computeTankAltitudeM(finalRov.depthM, floorDepthM);
+  const siltContactRisk = altitudeM < clearanceM - 0.005;
+
+  return {
+    rov: finalRov,
+    altitudeM,
+    blockedDive,
+    siltContactRisk,
+    recoveryThrustApplied,
+  };
+}
+
 /**
  * Real Sea Lion calibration formula:
  * mm/px = 50 / dot_distance_px

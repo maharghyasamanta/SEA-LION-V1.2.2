@@ -564,6 +564,9 @@ export async function ingestTelemetryPacket({
     asset_id: string;
     depth_m: number;
     pressure_kpa?: number;
+    altitude_m?: number;
+    altitude_guard_active?: boolean;
+    buoyancy_trim?: string;
     acoustic_hiss_pct: number;
     battery_voltage_v?: number;
     thruster_port_pct?: number;

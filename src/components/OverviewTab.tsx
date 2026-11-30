@@ -43,15 +43,15 @@ const INFRA_TARGETS = [
 const WORKFLOW_STEPS = [
   {
     step: '01',
-    title: 'Free-Flooding ROV + Twin Lasers',
+    title: 'Free-Flooding ROV + Sonar Guard',
     detail:
-      'Open 1/2" PVC frame carries an epoxy-sealed USB endoscope and two pen-barrel lasers at 50 mm design spacing.',
+      'Open 1/2" PVC frame with bottom skid runners, slight positive buoyancy, upper-rail vertical thruster (GPIO18), twin 50 mm lasers, and a downward sonar altimeter for seabed clearance.',
   },
   {
     step: '02',
     title: 'Wired Shore Tether + ESP32',
     detail:
-      'Umbilical cable brings USB video and analog piezo/pressure leads topside because Wi-Fi/RF fails underwater.',
+      'Umbilical cable brings USB video and analog piezo/pressure/sonar leads topside because Wi-Fi/RF fails underwater.',
   },
   {
     step: '03',
@@ -75,12 +75,12 @@ const WORKFLOW_STEPS = [
 
 const ILLUSTRATIVE_BOM_INR = [
   {
-    item: '1/2-inch PVC pipes & T-joints (free-flooding open frame)',
+    item: '1/2-inch PVC pipes, skid runners & T-joints (free-flooding slightly +buoyant frame)',
     qty: '1 set',
     costInr: '₹450',
   },
   {
-    item: 'Submersible DC pump thrusters (2 horizontal + 1 vertical dive)',
+    item: 'Submersible DC pump thrusters (2 horizontal + 1 upper-rail vertical dive)',
     qty: '3 units',
     costInr: '₹1,650',
   },
@@ -95,8 +95,8 @@ const ILLUSTRATIVE_BOM_INR = [
     costInr: '₹320',
   },
   {
-    item: 'Piezo disc hydrophone + shallow hydrostatic pressure sensor',
-    qty: '2 sensors',
+    item: 'Piezo hydrophone + shallow pressure sensor + downward sonar altimeter (recommended open-water add-on)',
+    qty: '2–3 sensors',
     costInr: '₹950',
   },
   {

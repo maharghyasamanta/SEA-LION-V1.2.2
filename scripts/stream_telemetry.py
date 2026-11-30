@@ -14,10 +14,14 @@ import urllib.request
 
 def build_packet(asset_id: str, depth_m: float, hiss_pct: float, battery_v: float = 14.6) -> dict:
     pressure_kpa = round(101.325 + (997.0 * 9.81 * max(0.0, depth_m)) / 1000.0, 2)
+    altitude_m = round(max(0.38, 1.45 - depth_m * 0.15), 2)
     return {
         "asset_id": asset_id,
         "depth_m": round(depth_m, 2),
         "pressure_kpa": pressure_kpa,
+        "altitude_m": altitude_m,
+        "altitude_guard_active": True,
+        "buoyancy_trim": "Slight Positive",
         "acoustic_hiss_pct": round(hiss_pct, 1),
         "battery_voltage_v": round(battery_v, 2),
         "thruster_port_pct": 42,

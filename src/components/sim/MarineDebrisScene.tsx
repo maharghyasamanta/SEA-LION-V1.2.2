@@ -87,6 +87,10 @@ export function MarineDebrisScene() {
       nudgePose={engine.nudgePose}
       pinnedDetails={engine.pinnedDetails}
       onCloseInspector={() => engine.setPinnedPartId(null)}
+      altitudeGuardEnabled={engine.altitudeGuardEnabled}
+      onToggleAltitudeGuard={() => engine.setAltitudeGuardEnabled((v) => !v)}
+      guardEngaged={engine.guardEngaged}
+      siltRisk={engine.siltRisk}
       pilotControlsSlot={
         <div className="space-y-2.5">
           {snagResult.inSnagZone ? (
@@ -143,6 +147,8 @@ export function MarineDebrisScene() {
           acousticScore={engine.acoustic.score}
           isMoving={engine.isMoving}
           prefersReducedMotion={engine.prefersReducedMotion}
+          altitudeGuardEnabled={engine.altitudeGuardEnabled}
+          siltRisk={engine.siltRisk}
           hoveredPartId={engine.hoveredPartId}
           pinnedPartId={engine.pinnedPartId}
           hoveredDetails={engine.hoveredDetails}

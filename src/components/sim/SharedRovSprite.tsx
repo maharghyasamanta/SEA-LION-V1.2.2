@@ -16,6 +16,8 @@ export interface SharedRovSpriteProps {
   acousticScore: number;
   isMoving: boolean;
   prefersReducedMotion: boolean;
+  altitudeGuardEnabled?: boolean;
+  siltRisk?: boolean;
   hoveredPartId: SceneInspectableId | null;
   pinnedPartId: SceneInspectableId | null;
   onSelectPart: (id: SceneInspectableId | null) => void;
@@ -36,6 +38,8 @@ export function SharedRovSprite({
   acousticScore,
   isMoving,
   prefersReducedMotion,
+  altitudeGuardEnabled = true,
+  siltRisk = false,
   hoveredPartId,
   pinnedPartId,
   onSelectPart,
@@ -96,6 +100,23 @@ export function SharedRovSprite({
           <rect x="-32" y="6" width="11" height="7" rx="2" className="fill-cyan-600 stroke-slate-950" strokeWidth="1" />
           <circle cx="-3" cy="0" r="6" className="fill-slate-800 stroke-cyan-300" strokeWidth="1" />
           <rect x="-36" y="-16" width="42" height="32" fill="transparent" />
+        </g>
+        {/* Downward sonar altimeter sensor port (clickable in plan view) */}
+        <g {...partProps('altimeter', 'Downward Underwater Sonar Altimeter')}>
+          <rect
+            x="-16"
+            y="-10"
+            width="9"
+            height="6"
+            rx="1.5"
+            fill={siltRisk ? '#E11D48' : '#0891B2'}
+            stroke="#0F172A"
+            strokeWidth="1"
+          />
+          {isHighlighted('altimeter') && (
+            <circle cx="-11.5" cy="-7" r="10" fill="none" stroke="#22D3EE" strokeWidth="2" strokeDasharray="3 2" />
+          )}
+          <rect x="-20" y="-14" width="18" height="14" fill="transparent" />
         </g>
         {/* Front camera + heading chevron */}
         <rect x="16" y="-5" width="12" height="10" rx="2" className="fill-slate-800 stroke-cyan-300" strokeWidth="1.2" />
@@ -168,9 +189,9 @@ export function SharedRovSprite({
 
       {/* Laser Pen Barrel Pod */}
       <g {...partProps('lasers', 'Twin 50 mm Calibration Lasers')}>
-        <rect x={x + 6} y={y - 30} width="26" height="18" rx="4" fill="transparent" />
-        <rect x={x + 6} y={y - 20} width="18" height="7" rx="2" className="fill-slate-700 stroke-slate-400" strokeWidth="1" />
-        <circle cx={x + 24} cy={y - 16.5} r="2.2" fill="#4ADE80" />
+        <rect x={x + 8} y={y - 26} width="22" height="14" rx="4" fill="transparent" />
+        <rect x={x + 9} y={y - 20} width="16" height="7" rx="2" className="fill-slate-700 stroke-slate-400" strokeWidth="1" />
+        <circle cx={x + 25} cy={y - 16.5} r="2.2" fill="#4ADE80" />
 
         {laser.onSurface && (
           <>
@@ -201,22 +222,24 @@ export function SharedRovSprite({
         )}
       </g>
 
-      {/* 3. Free-Flooding Open 1/2" PVC Frame + Sensors + 3 Thrusters */}
+      {/* 3. Free-Flooding Open 1/2" PVC Frame + Bottom Skids + Sensors + Upper-Rail T3 */}
       <g transform={`translate(${x}, ${y})`}>
         <rect x="-30" y="-13" width="52" height="5" rx="2" fill="#E2E8F0" stroke="#475569" strokeWidth="1.2" />
         <rect x="-32" y="10" width="56" height="5" rx="2" fill="#E2E8F0" stroke="#475569" strokeWidth="1.2" />
-        <rect x="-26" y="-14" width="5" height="29" rx="1.5" fill="#CBD5E1" stroke="#475569" strokeWidth="1.1" />
-        <rect x="15" y="-14" width="5" height="29" rx="1.5" fill="#CBD5E1" stroke="#475569" strokeWidth="1.1" />
+        <rect x="-34" y="15.5" width="60" height="3.2" rx="1.5" fill="#94A3B8" stroke="#334155" strokeWidth="1" />
+        <rect x="-26" y="-14" width="5" height="30" rx="1.5" fill="#CBD5E1" stroke="#475569" strokeWidth="1.1" />
+        <rect x="15" y="-14" width="5" height="30" rx="1.5" fill="#CBD5E1" stroke="#475569" strokeWidth="1.1" />
+        <rect x="-3" y="-16" width="6" height="4" rx="1" fill="#CBD5E1" stroke="#475569" strokeWidth="0.9" />
         {/* Drain holes */}
         <circle cx="-14" cy="12.5" r="1.4" fill="#0F172A" />
         <circle cx="0" cy="12.5" r="1.4" fill="#0F172A" />
         <circle cx="11" cy="12.5" r="1.4" fill="#0F172A" />
 
         <text
-          x="-4"
-          y="-18"
+          x="-5"
+          y="2.5"
           textAnchor="middle"
-          fontSize="8.5"
+          fontSize="7.5"
           fontFamily="JetBrains Mono, monospace"
           fontWeight="700"
           fill="#E2E8F0"
@@ -238,11 +261,11 @@ export function SharedRovSprite({
           </g>
         )}
 
-        {/* 3 Thrusters */}
-        <g {...partProps('thrusters', 'Three Propulsion Thrusters (2 Horizontal, 1 Vertical)')}>
+        {/* 3 Thrusters (2 Horizontal + High-Mounted Upper-Rail T3 Vertical) */}
+        <g {...partProps('thrusters', 'Three Propulsion Thrusters (Upper-Rail T3 Vertical and 2 Horizontal)')}>
           <rect x="-42" y="-10" width="12" height="8" rx="2" className="fill-cyan-600 stroke-slate-950" strokeWidth="1.1" />
           <rect x="-42" y="2" width="12" height="8" rx="2" className="fill-cyan-600 stroke-slate-950" strokeWidth="1.1" />
-          <rect x="-10" y="-6" width="12" height="13" rx="2" className="fill-slate-800 stroke-cyan-300" strokeWidth="1.1" />
+          <rect x="-6" y="-25" width="12" height="11" rx="2" className="fill-slate-800 stroke-cyan-300" strokeWidth="1.1" />
           {isMoving && !prefersReducedMotion && (
             <g className="pointer-events-none" stroke="#67E8F9" strokeWidth="1.2">
               <line x1="-40" y1="-6" x2="-34" y2="-6">
@@ -254,34 +277,67 @@ export function SharedRovSprite({
             </g>
           )}
           {isHighlighted('thrusters') && (
-            <rect x="-46" y="-13" width="54" height="26" rx="6" fill="none" stroke="#22D3EE" strokeWidth="2.2" strokeDasharray="4 3" />
+            <>
+              <rect x="-45" y="-13" width="18" height="26" rx="5" fill="none" stroke="#22D3EE" strokeWidth="2" strokeDasharray="4 3" />
+              <rect x="-9" y="-28" width="18" height="16" rx="4" fill="none" stroke="#22D3EE" strokeWidth="2" strokeDasharray="4 3" />
+            </>
           )}
-          <rect x="-48" y="-12" width="58" height="26" rx="6" fill="transparent" />
+          <rect x="-46" y="-13" width="18" height="26" rx="5" fill="transparent" />
+          <rect x="-9" y="-28" width="18" height="17" rx="4" fill="transparent" />
         </g>
 
-        {/* Pressure Sensor */}
-        <g {...partProps('pressure', 'Pressure and Depth Sensor')}>
-          <rect x="-18" y="-20" width="12" height="7" rx="2" className="fill-cyan-500 stroke-slate-900" strokeWidth="1" />
+        {/* Pressure Sensor (GPIO35) */}
+        <g {...partProps('pressure', 'Pressure and Depth Sensor (GPIO35)')}>
+          <rect x="-26" y="-20" width="11" height="7" rx="2" className="fill-cyan-500 stroke-slate-900" strokeWidth="1" />
           {isHighlighted('pressure') && (
-            <circle cx="-12" cy="-16.5" r="14" fill="none" stroke="#22D3EE" strokeWidth="2.2" strokeDasharray="4 3" />
+            <circle cx="-20.5" cy="-16.5" r="11" fill="none" stroke="#22D3EE" strokeWidth="2.2" strokeDasharray="4 3" />
           )}
-          <rect x="-32" y="-34" width="34" height="22" rx="5" fill="transparent" />
+          <rect x="-30" y="-26" width="19" height="16" rx="4" fill="transparent" />
         </g>
 
-        {/* Piezo Hydrophone */}
+        {/* Downward Underwater Sonar Altimeter */}
+        <g {...partProps('altimeter', 'Downward Underwater Sonar Altimeter')}>
+          <polygon
+            points="-14,21 -28,46 0,46"
+            fill={
+              siltRisk
+                ? 'rgba(244, 63, 94, 0.28)'
+                : altitudeGuardEnabled
+                  ? 'rgba(34, 211, 238, 0.22)'
+                  : 'rgba(148, 163, 184, 0.16)'
+            }
+            className="pointer-events-none"
+          />
+          <rect
+            x="-20"
+            y="16"
+            width="12"
+            height="6"
+            rx="1.8"
+            fill={siltRisk ? '#E11D48' : '#0891B2'}
+            stroke="#0F172A"
+            strokeWidth="1"
+          />
+          {isHighlighted('altimeter') && (
+            <circle cx="-14" cy="19" r="13" fill="none" stroke="#22D3EE" strokeWidth="2.2" strokeDasharray="4 3" />
+          )}
+          <rect x="-27" y="13" width="26" height="24" rx="5" fill="transparent" />
+        </g>
+
+        {/* Piezo Hydrophone (ADC1) */}
         <g {...partProps('piezo', 'Piezo Hydrophone Sensor')}>
           <circle
-            cx="8"
-            cy="19"
-            r="4.5"
+            cx="12"
+            cy="19.5"
+            r="4.2"
             fill={acousticScore >= 55 ? '#F43F5E' : '#38BDF8'}
             stroke="#0F172A"
             strokeWidth="1.2"
           />
           {isHighlighted('piezo') && (
-            <circle cx="8" cy="19" r="14" fill="none" stroke="#22D3EE" strokeWidth="2.2" strokeDasharray="4 3" />
+            <circle cx="12" cy="19.5" r="13" fill="none" stroke="#22D3EE" strokeWidth="2.2" strokeDasharray="4 3" />
           )}
-          <rect x="-14" y="14" width="44" height="24" rx="5" fill="transparent" />
+          <rect x="2" y="13" width="22" height="22" rx="5" fill="transparent" />
         </g>
       </g>
     </motion.g>

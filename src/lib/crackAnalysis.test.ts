@@ -4,12 +4,15 @@ import {
   ATMOSPHERIC_PRESSURE_KPA,
   DEFAULT_THRESHOLDS,
   DEMO_DAM_CRACKS,
+  TANK_GUARD_CLEARANCE_M,
+  applyTankAltitudeGuard,
   classifySeverity,
   computeAcousticScore,
   computeCrackWidthMm,
   computeDepthFromPressureKpa,
   computePressureKpaFromDepth,
   computeScaleMmPerPx,
+  computeTankAltitudeM,
   computeThrusterPwm,
   findStraddledCrack,
   measureCrackFromRov,
@@ -158,4 +161,35 @@ test('evaluateGuidedDemo covers full 90-second run with Critical, delta, and rec
   const end = evaluateGuidedDemo(GUIDED_DEMO_DURATION_SEC);
   assert.equal(end.completed, true);
   assert.equal(end.progressPct, 100);
+});
+
+test('applyTankAltitudeGuard blocks dive past 0.88 m clearance when ON and flags silt contact when OFF', () => {
+  assert.equal(computeTankAltitudeM(0.88), TANK_GUARD_CLEARANCE_M);
+
+  const guarded = applyTankAltitudeGuard({ xM: 0.5, depthM: 0.94 }, 1, { guardEnabled: true });
+  assert.equal(guarded.blockedDive, true);
+  assert.equal(guarded.recoveryThrustApplied, true);
+  assert.ok(guarded.rov.depthM < 0.94);
+
+  const atLimit = applyTankAltitudeGuard({ xM: 0.5, depthM: 0.89 }, 1, { guardEnabled: true });
+  assert.equal(atLimit.blockedDive, true);
+  assert.equal(atLimit.rov.depthM, 0.88);
+  assert.equal(atLimit.siltContactRisk, false);
+
+  const unguarded = applyTankAltitudeGuard({ xM: 0.5, depthM: 0.96 }, 1, { guardEnabled: false });
+  assert.equal(unguarded.rov.depthM, 0.96);
+  assert.equal(unguarded.siltContactRisk, true);
+  assert.equal(unguarded.blockedDive, false);
+
+  const altimeterDetails = buildPartInspectionDetails('altimeter', {
+    rov: { xM: 0.5, depthM: 0.88 },
+    cracks: DEMO_DAM_CRACKS,
+    thresholds: DEFAULT_THRESHOLDS,
+    pilotVector: { vx: 0, vy: 1 },
+    isMoving: true,
+    straddledCrack: null,
+    altitudeGuardEnabled: true,
+  });
+  assert.equal(altimeterDetails.status, 'Alert');
+  assert.ok(altimeterDetails.readings.some((r) => r.value.includes('ENGAGED')));
 });

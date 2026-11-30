@@ -20,10 +20,14 @@ import {
   ROV_BOUNDS,
   RovState,
   SeverityThresholds,
+  TANK_FLOOR_DEPTH_M,
+  TANK_GUARD_CLEARANCE_M,
+  applyTankAltitudeGuard,
   clampRovPosition,
   computeAcousticScore,
   computeScaleMmPerPx,
   computeSimulatedDotDistancePx,
+  computeTankAltitudeM,
   findStraddledCrack,
 } from '../lib/crackAnalysis';
 import { GUIDED_DEMO_DURATION_SEC, evaluateGuidedDemo } from '../lib/guidedDemo';
@@ -83,6 +87,8 @@ export function ShowcaseTab({
   const [rov, setRov] = useState<RovState>(INITIAL_ROV);
   const [isMoving, setIsMoving] = useState(false);
   const [pilotVector, setPilotVector] = useState<PilotInputVector>({ vx: 0, vy: 0 });
+  const [altitudeGuardEnabled, setAltitudeGuardEnabled] = useState(true);
+  const [diveBlockedNotice, setDiveBlockedNotice] = useState(false);
 
   useEffect(() => {
     if (!onThresholdsLineChange) return;
@@ -130,10 +136,22 @@ export function ShowcaseTab({
   const heldDirectionRef = useRef<{ dx: number; dy: number }>({ dx: 0, dy: 0 });
   const moveTimeoutRef = useRef<number | null>(null);
   const prevDemoRovRef = useRef<RovState>(INITIAL_ROV);
+  const altitudeGuardRef = useRef(altitudeGuardEnabled);
+  altitudeGuardRef.current = altitudeGuardEnabled;
+  const demoStateRef = useRef(demoState);
+  demoStateRef.current = demoState;
 
   const nudgeRov = useCallback((dx: number, dy: number) => {
     setDemoState((prev) => (prev === 'playing' ? 'paused' : prev));
-    setRov((prev) => clampRovPosition({ xM: prev.xM + dx, depthM: prev.depthM + dy }));
+    setRov((prev) => {
+      const guard = applyTankAltitudeGuard(
+        { xM: prev.xM + dx, depthM: prev.depthM + dy },
+        dy,
+        { guardEnabled: altitudeGuardRef.current },
+      );
+      setDiveBlockedNotice(guard.blockedDive);
+      return guard.rov;
+    });
     setIsMoving(true);
     setPilotVector({
       vx: dx === 0 ? 0 : dx > 0 ? 1 : -1,
@@ -202,17 +220,33 @@ export function ShowcaseTab({
     };
   }, [nudgeRov]);
 
-  // Continuous hold piloting loop (~30fps)
+  // Continuous hold piloting + slight positive buoyancy idle drift (~30fps)
   useEffect(() => {
     const timerId = window.setInterval(() => {
       const { dx, dy } = heldDirectionRef.current;
       if (dx !== 0 || dy !== 0) {
         setDemoState((prev) => (prev === 'playing' ? 'paused' : prev));
-        setRov((prev) =>
-          clampRovPosition({ xM: prev.xM + dx * 0.018, depthM: prev.depthM + dy * 0.015 }),
-        );
+        setRov((prev) => {
+          const guard = applyTankAltitudeGuard(
+            { xM: prev.xM + dx * 0.018, depthM: prev.depthM + dy * 0.015 },
+            dy,
+            { guardEnabled: altitudeGuardRef.current },
+          );
+          setDiveBlockedNotice(guard.blockedDive);
+          return guard.rov;
+        });
         setIsMoving(true);
         setPilotVector({ vx: dx, vy: dy });
+      } else if (demoStateRef.current !== 'playing') {
+        setRov((prev) => {
+          const driftDepth = Math.max(ROV_BOUNDS.minDepthM, prev.depthM - 0.0002);
+          const guard = applyTankAltitudeGuard(
+            { xM: prev.xM, depthM: driftDepth },
+            0,
+            { guardEnabled: altitudeGuardRef.current },
+          );
+          return guard.rov.depthM === prev.depthM ? prev : guard.rov;
+        });
       }
     }, 33);
     return () => window.clearInterval(timerId);
@@ -260,6 +294,8 @@ export function ShowcaseTab({
   const straddledCrack = findStraddledCrack(rov, DEMO_DAM_CRACKS);
   const acoustic = computeAcousticScore(rov, DEMO_DAM_CRACKS);
   const standoffM = Math.max(0.05, ROV_BOUNDS.wallFaceXM - rov.xM);
+  const altitudeM = computeTankAltitudeM(rov.depthM, TANK_FLOOR_DEPTH_M);
+  const siltContactRisk = altitudeM < TANK_GUARD_CLEARANCE_M - 0.005;
   const dotDistancePx = computeSimulatedDotDistancePx(rov.xM);
   const currentScaleMmPerPx = computeScaleMmPerPx(dotDistancePx);
 
@@ -270,9 +306,23 @@ export function ShowcaseTab({
     pilotVector,
     isMoving,
     straddledCrack,
+    altitudeGuardEnabled,
   };
   const pinnedDetails = pinnedPartId ? buildPartInspectionDetails(pinnedPartId, partCtx) : null;
   const hoveredDetails = hoveredPartId ? buildPartInspectionDetails(hoveredPartId, partCtx) : null;
+
+  const handleToggleAltitudeGuard = () => {
+    setAltitudeGuardEnabled((prev) => {
+      const next = !prev;
+      setDiveBlockedNotice(false);
+      if (next) {
+        setRov((curr) =>
+          applyTankAltitudeGuard(curr, 0, { guardEnabled: true }).rov,
+        );
+      }
+      return next;
+    });
+  };
 
   const handleStartGuidedDemo = () => {
     if (demoState === 'completed') {
@@ -295,12 +345,14 @@ export function ShowcaseTab({
 
   const handleSnapToCrack = (crack: DamCrack) => {
     setDemoState((prev) => (prev === 'playing' ? 'paused' : prev));
+    setDiveBlockedNotice(false);
     setRov(clampRovPosition({ xM: 0.78, depthM: crack.depthM }));
   };
 
   const handleResetRov = () => {
     setDemoState('idle');
     setDemoElapsedSec(0);
+    setDiveBlockedNotice(false);
     setRov(INITIAL_ROV);
     setPilotVector({ vx: 0, vy: 0 });
     setIsMoving(false);
@@ -482,13 +534,15 @@ export function ShowcaseTab({
             hoveredDetails={hoveredDetails}
             onSelectPart={setPinnedPartId}
             onHoverPart={setHoveredPartId}
+            altitudeGuardEnabled={altitudeGuardEnabled}
+            siltContactRisk={siltContactRisk}
           />
 
           {/* Subtle interactive instruction line */}
           <div className="flex items-center gap-2 text-xs sm:text-sm text-slate-700 dark:text-slate-300 px-1">
             <Info className="h-4 w-4 text-sky-700 dark:text-cyan-400 shrink-0" aria-hidden="true" />
             <span>
-              Interactive parts: tap or press Enter on Camera, 50 mm Lasers, Piezo Hydrophone, Pressure Sensor, 3 Thrusters, Tether, Shore Unit, or Cracks C-01–C-04 to pin live SIMULATED telemetry.
+              Interactive parts: tap or press Enter on Camera, 50 mm Lasers, Piezo Hydrophone, Sonar Altimeter, Pressure Sensor, 3 Thrusters, Tether, Shore Unit, or Cracks C-01–C-04 to pin live SIMULATED telemetry.
             </span>
           </div>
         </div>
@@ -524,7 +578,7 @@ export function ShowcaseTab({
               </button>
             </div>
 
-            <dl className="grid grid-cols-3 gap-2 border-y border-slate-300 dark:border-slate-800 py-3">
+            <dl className="grid grid-cols-2 gap-3 border-y border-slate-300 dark:border-slate-800 py-3">
               <div>
                 <dt className="text-[11px] font-medium text-slate-600 dark:text-slate-400">
                   Depth (SIM)
@@ -538,9 +592,24 @@ export function ShowcaseTab({
               </div>
               <div>
                 <dt className="text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                  Altitude (SIM)
+                </dt>
+                <dd
+                  className={`mt-0.5 font-mono tabular-nums text-lg font-bold ${
+                    siltContactRisk
+                      ? 'text-rose-700 dark:text-rose-400'
+                      : 'text-emerald-800 dark:text-emerald-300'
+                  }`}
+                  data-testid="rov-altitude-readout"
+                >
+                  {altitudeM.toFixed(2)} m
+                </dd>
+              </div>
+              <div>
+                <dt className="text-[11px] font-medium text-slate-600 dark:text-slate-400">
                   Standoff (SIM)
                 </dt>
-                <dd className="mt-0.5 font-mono tabular-nums text-lg font-bold text-slate-950 dark:text-slate-100">
+                <dd className="mt-0.5 font-mono tabular-nums text-sm font-bold text-slate-950 dark:text-slate-100">
                   {standoffM.toFixed(2)} m
                 </dd>
               </div>
@@ -549,10 +618,52 @@ export function ShowcaseTab({
                   Scale (SIM)
                 </dt>
                 <dd className="mt-0.5 font-mono tabular-nums text-sm font-bold text-slate-950 dark:text-slate-100">
-                  {currentScaleMmPerPx.toFixed(3)}
+                  {currentScaleMmPerPx.toFixed(3)} mm/px
                 </dd>
               </div>
             </dl>
+
+            {/* GPIO18 Seabed Altitude Guard Control */}
+            <div className="space-y-2">
+              <button
+                type="button"
+                onClick={handleToggleAltitudeGuard}
+                aria-pressed={altitudeGuardEnabled}
+                data-testid="toggle-altitude-guard-dam"
+                className={`w-full min-h-[42px] rounded-lg border px-3 py-2 text-xs font-semibold flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                  altitudeGuardEnabled
+                    ? 'border-emerald-600/70 bg-emerald-500/15 text-emerald-950 dark:text-emerald-200'
+                    : 'border-rose-500/70 bg-rose-500/15 text-rose-950 dark:text-rose-200'
+                }`}
+              >
+                <span>GPIO18 Seabed Guard</span>
+                <span className="font-mono font-bold">
+                  {altitudeGuardEnabled ? 'ON (0.12 m clr)' : 'OFF (Bypassed)'}
+                </span>
+              </button>
+
+              {siltContactRisk ? (
+                <div
+                  role="alert"
+                  data-testid="silt-contact-alert"
+                  className="rounded-lg border border-rose-500/70 bg-rose-500/15 px-3 py-2 text-xs font-semibold text-rose-900 dark:text-rose-200"
+                >
+                  Silt Contact Risk: Altitude below 0.12 m floor clearance — re-enable GPIO18 Guard or surface slightly.
+                </div>
+              ) : diveBlockedNotice ? (
+                <div
+                  role="status"
+                  data-testid="guard-blocked-notice"
+                  className="rounded-lg border border-cyan-600/70 bg-cyan-500/15 px-3 py-2 text-xs font-semibold text-sky-950 dark:text-cyan-200"
+                >
+                  GPIO18 Auto-Guard blocked downward thrust at 0.12 m tank clearance (0.35 m in open water).
+                </div>
+              ) : (
+                <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                  High-mounted T3 + bottom skids + slight positive buoyancy trim.
+                </p>
+              )}
+            </div>
 
             {/* On-Screen 44px+ D-Pad */}
             <div className="flex flex-col items-center gap-2">

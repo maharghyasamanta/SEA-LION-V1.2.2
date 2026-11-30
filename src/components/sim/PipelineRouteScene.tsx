@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { Activity, GitCommitHorizontal, Navigation2 } from 'lucide-react';
 import { computeKpFromXM, computeSeabedAndPipeProfile } from '../../lib/sim/domainHelpers';
 import { stepVelocityPhysics } from '../../lib/sim/engineMath';
+import { RovPhysicsPose } from '../../lib/sim/engineTypes';
 import { PIPELINE_SCENE_CONFIG } from '../../lib/sim/sceneConfigs';
 import { SeverityBadge } from '../SeverityBadge';
 import { SharedSceneCanvas, SceneTargetMarker } from './SharedSceneCanvas';
@@ -11,20 +12,29 @@ import { CustomPoseStepperContext, DEFAULT_CANVAS_BOUNDS, useSimulationEngine } 
 export function PipelineRouteScene() {
   const [followLineAssist, setFollowLineAssist] = useState(true);
 
+  const seabedDepthAtX = useCallback(
+    (xM: number) => computeSeabedAndPipeProfile(computeKpFromXM(xM)).seabedDepthM,
+    [],
+  );
+
   const stepCustomPose = useCallback(
-    (prev: any, ctx: CustomPoseStepperContext) => {
+    (prev: RovPhysicsPose, ctx: CustomPoseStepperContext) => {
       const next = stepVelocityPhysics(prev, {
         inputX: ctx.inputX,
         inputY: followLineAssist ? 0 : ctx.inputY,
         dtSec: ctx.dtSec,
         config: ctx.config,
+        altitudeGuardEnabled: ctx.altitudeGuardEnabled,
+        seabedDepthAtX: ctx.seabedDepthAtX,
       });
       if (followLineAssist) {
         const targetHoldDepth = 8.1;
         const blendedDepth = next.depthM + (targetHoldDepth - next.depthM) * Math.min(1, ctx.dtSec * 4.5);
-        return { ...next, depthM: Number(blendedDepth.toFixed(4)), altitudeM: 1.4 };
+        const prof = computeSeabedAndPipeProfile(computeKpFromXM(next.xM));
+        const altM = Number(Math.max(0.2, prof.seabedDepthM - blendedDepth).toFixed(2));
+        return { ...next, depthM: Number(blendedDepth.toFixed(4)), altitudeM: altM };
       }
-      return { ...next, altitudeM: Number(Math.max(0.2, 9.5 - next.depthM).toFixed(2)) };
+      return next;
     },
     [followLineAssist],
   );
@@ -42,6 +52,7 @@ export function PipelineRouteScene() {
   const engine = useSimulationEngine({
     config: PIPELINE_SCENE_CONFIG,
     stepCustomPose,
+    seabedDepthAtX,
     surfaceHitCheck,
   });
 
@@ -91,6 +102,10 @@ export function PipelineRouteScene() {
       nudgePose={engine.nudgePose}
       pinnedDetails={engine.pinnedDetails}
       onCloseInspector={() => engine.setPinnedPartId(null)}
+      altitudeGuardEnabled={engine.altitudeGuardEnabled}
+      onToggleAltitudeGuard={() => engine.setAltitudeGuardEnabled((v) => !v)}
+      guardEngaged={engine.guardEngaged}
+      siltRisk={engine.siltRisk}
       pilotControlsSlot={
         <div className="space-y-2.5">
           <button
@@ -163,6 +178,8 @@ export function PipelineRouteScene() {
           acousticScore={engine.acoustic.score}
           isMoving={engine.isMoving}
           prefersReducedMotion={engine.prefersReducedMotion}
+          altitudeGuardEnabled={engine.altitudeGuardEnabled}
+          siltRisk={engine.siltRisk}
           hoveredPartId={engine.hoveredPartId}
           pinnedPartId={engine.pinnedPartId}
           hoveredDetails={engine.hoveredDetails}

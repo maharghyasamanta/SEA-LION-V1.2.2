@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { SEABED_GUARD_CLEARANCE_M } from '../../lib/crackAnalysis';
 import {
   GUIDED_DEMO_DURATION_SEC,
   SolidSurfaceProbe,
@@ -27,6 +28,8 @@ export interface CustomPoseStepperContext {
   dtSec: number;
   timeSec: number;
   config: SceneConfig;
+  altitudeGuardEnabled: boolean;
+  seabedDepthAtX?: (xM: number) => number;
 }
 
 export interface UseSimulationEngineOptions {
@@ -34,6 +37,7 @@ export interface UseSimulationEngineOptions {
   surfaceXM?: number;
   surfaceHitCheck?: (pose: RovPhysicsPose, config: SceneConfig) => { hit: boolean; standoffM: number };
   solidSurfaceAtDepth?: (depthM: number) => SolidSurfaceProbe;
+  seabedDepthAtX?: (xM: number) => number;
   obstacleRects?: readonly { minXM: number; maxXM: number; minDepthM: number; maxDepthM: number }[];
   currentPushX?: number;
   snagged?: boolean;
@@ -70,6 +74,7 @@ export function useSimulationEngine(options: UseSimulationEngineOptions) {
     surfaceXM = 0.84,
     surfaceHitCheck,
     solidSurfaceAtDepth,
+    seabedDepthAtX,
     obstacleRects = [],
     currentPushX = 0,
     snagged = false,
@@ -99,6 +104,7 @@ export function useSimulationEngine(options: UseSimulationEngineOptions) {
   const [pinnedPartId, setPinnedPartId] = useState<SceneInspectableId | null>(null);
   const [hoveredPartId, setHoveredPartId] = useState<SceneInspectableId | null>(null);
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
+  const [altitudeGuardEnabled, setAltitudeGuardEnabled] = useState(true);
 
   // Sync pose when config changes
   useEffect(() => {
@@ -125,17 +131,21 @@ export function useSimulationEngine(options: UseSimulationEngineOptions) {
   const snaggedRef = useRef(snagged);
   const stepCustomRef = useRef(stepCustomPose);
   const solidSurfaceRef = useRef(solidSurfaceAtDepth);
+  const seabedDepthAtXRef = useRef(seabedDepthAtX);
   const obstacleRectsRef = useRef(obstacleRects);
   const demoStateRef = useRef(demoState);
   const onDemoPoseFrameRef = useRef(onDemoPoseFrame);
+  const altitudeGuardRef = useRef(altitudeGuardEnabled);
 
   currentPushRef.current = currentPushX;
   snaggedRef.current = snagged;
   stepCustomRef.current = stepCustomPose;
   solidSurfaceRef.current = solidSurfaceAtDepth;
+  seabedDepthAtXRef.current = seabedDepthAtX;
   obstacleRectsRef.current = obstacleRects;
   demoStateRef.current = demoState;
   onDemoPoseFrameRef.current = onDemoPoseFrame;
+  altitudeGuardRef.current = altitudeGuardEnabled;
 
   const cancelDemoOnUserInput = useCallback(() => {
     setDemoState((prev) => (prev === 'playing' ? 'paused' : prev));
@@ -247,6 +257,8 @@ export function useSimulationEngine(options: UseSimulationEngineOptions) {
                 dtSec: stepDt,
                 timeSec: nowMs / 1000,
                 config,
+                altitudeGuardEnabled: altitudeGuardRef.current,
+                seabedDepthAtX: seabedDepthAtXRef.current,
               });
             }
             return stepVelocityPhysics(prevPose, {
@@ -256,6 +268,8 @@ export function useSimulationEngine(options: UseSimulationEngineOptions) {
               config,
               currentPushX: currentPushRef.current,
               snagged: snaggedRef.current,
+              altitudeGuardEnabled: altitudeGuardRef.current,
+              seabedDepthAtX: seabedDepthAtXRef.current,
               solidSurfaceAtDepth: solidSurfaceRef.current,
               obstacleRects: obstacleRectsRef.current,
             });
@@ -294,6 +308,8 @@ export function useSimulationEngine(options: UseSimulationEngineOptions) {
           config,
           currentPushX: currentPushRef.current,
           snagged: snaggedRef.current,
+          altitudeGuardEnabled: altitudeGuardRef.current,
+          seabedDepthAtX: seabedDepthAtXRef.current,
           solidSurfaceAtDepth: solidSurfaceRef.current,
           obstacleRects: obstacleRectsRef.current,
         }),
@@ -413,6 +429,12 @@ export function useSimulationEngine(options: UseSimulationEngineOptions) {
     Math.abs(pose.vx) > 0.03 ||
     Math.abs(pose.vy) > 0.03;
 
+  const guardEngaged =
+    altitudeGuardEnabled &&
+    pose.altitudeM <= SEABED_GUARD_CLEARANCE_M + 0.02 &&
+    (inputVec.y > 0 || pose.vy < -0.05);
+  const siltRisk = pose.altitudeM < SEABED_GUARD_CLEARANCE_M - 0.02;
+
   const pinnedDetails: ScenePartDetails | null = useMemo(
     () =>
       pinnedPartId
@@ -424,9 +446,10 @@ export function useSimulationEngine(options: UseSimulationEngineOptions) {
             { vx: inputVec.x || pose.vx, vy: inputVec.y || pose.vy },
             tether.tensionPct,
             snagged,
+            altitudeGuardEnabled,
           )
         : null,
-    [config, inputVec.x, inputVec.y, laser, pinnedPartId, pose, snagged, tether.tensionPct],
+    [altitudeGuardEnabled, config, inputVec.x, inputVec.y, laser, pinnedPartId, pose, snagged, tether.tensionPct],
   );
 
   const hoveredDetails: ScenePartDetails | null = useMemo(
@@ -440,9 +463,10 @@ export function useSimulationEngine(options: UseSimulationEngineOptions) {
             { vx: inputVec.x || pose.vx, vy: inputVec.y || pose.vy },
             tether.tensionPct,
             snagged,
+            altitudeGuardEnabled,
           )
         : null,
-    [config, hoveredPartId, inputVec.x, inputVec.y, laser, pose, snagged, tether.tensionPct],
+    [altitudeGuardEnabled, config, hoveredPartId, inputVec.x, inputVec.y, laser, pose, snagged, tether.tensionPct],
   );
 
   return {
@@ -452,6 +476,10 @@ export function useSimulationEngine(options: UseSimulationEngineOptions) {
     inputVec,
     isMoving,
     prefersReducedMotion,
+    altitudeGuardEnabled,
+    setAltitudeGuardEnabled,
+    guardEngaged,
+    siltRisk,
     demoState,
     demoElapsedSec,
     demoFrame,

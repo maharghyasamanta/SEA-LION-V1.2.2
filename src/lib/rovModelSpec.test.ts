@@ -16,7 +16,7 @@ import {
   applyMaterialVisualState,
 } from './rovThreeScene';
 
-test('ROV_3D_PARTS includes all 10 requested assemblies with required realism constraints', () => {
+test('ROV_3D_PARTS includes all 11 requested assemblies with required realism constraints', () => {
   const expectedIds = [
     'pvc-frame',
     'usb-camera',
@@ -26,6 +26,7 @@ test('ROV_3D_PARTS includes all 10 requested assemblies with required realism co
     'thruster-vertical',
     'piezo-hydrophone',
     'pressure-sensor',
+    'sonar-altimeter',
     'tether-cable',
     'shore-unit',
   ];
@@ -51,9 +52,15 @@ test('ROV_3D_PARTS includes all 10 requested assemblies with required realism co
   assert.equal(allCopy.includes('50 mm (exact)'), false);
 });
 
-test('Piezo hydrophone is wired to an ADC1 pin and lasers specify plastic pen barrels with epoxy seal', () => {
+test('Piezo hydrophone is wired to an ADC1 pin, vertical thruster is upper-rail, and sonar altimeter uses 1480 m/s', () => {
   const piezo = getPartSpecById('piezo-hydrophone');
   assert.ok(piezo.esp32PinGroup.includes('ADC1'));
+
+  const vertical = getPartSpecById('thruster-vertical');
+  assert.ok(vertical.summary.toLowerCase().includes('upper pvc rail'));
+
+  const altimeter = getPartSpecById('sonar-altimeter');
+  assert.ok(altimeter.summary.includes('1480 m/s'));
 
   const lasers = getPartSpecById('calibration-lasers');
   assert.ok(lasers.summary.toLowerCase().includes('plastic pen barrels with epoxy seal'));

@@ -7,6 +7,7 @@ export type Rov3DPartId =
   | 'thruster-vertical'
   | 'piezo-hydrophone'
   | 'pressure-sensor'
+  | 'sonar-altimeter'
   | 'tether-cable'
   | 'shore-unit';
 
@@ -52,11 +53,11 @@ export const DRY_TOPSIDE_LABEL = 'dry topside: not underwater';
 export const ROV_3D_PARTS: readonly Rov3DPartSpec[] = [
   {
     id: 'pvc-frame',
-    name: 'Free-Flooding 1/2-Inch PVC Frame',
+    name: 'Free-Flooding 1/2-Inch PVC Frame & Bottom Skids',
     shortLabel: 'PVC Frame',
     summary:
-      'Open 1/2-inch PVC pipe skeleton joined with unsealed T-joints and drain holes so water floods freely without pressure hulls.',
-    connection: 'Mechanical chassis mounting frame only (zip-tie & clamp hardpoints)',
+      'Open 1/2-inch PVC pipe skeleton with drain holes, bottom PVC skid runners protecting the camera, lasers, and piezo disc from silt, and slight positive-buoyancy trim so power loss floats clear.',
+    connection: 'Mechanical chassis mounting frame & lower skid runners (zip-tie & clamp hardpoints)',
     esp32PinGroup: 'None — passive structural chassis (planned wiring, to be confirmed)',
     awsService: 'No direct telemetry (carries mounted sensor payload)',
     zone: 'wet-free-flooding',
@@ -117,23 +118,23 @@ export const ROV_3D_PARTS: readonly Rov3DPartSpec[] = [
   },
   {
     id: 'thruster-vertical',
-    name: 'Vertical Dive Pump Thruster',
+    name: 'High-Mounted Vertical Dive Thruster',
     shortLabel: 'Vertical Thruster',
     summary:
-      'Centerline vertical pump thruster controlling dive depth and shallow-water (~1 m) vertical station-keeping.',
+      'Centerline vertical pump thruster mounted high on the upper PVC rail so downward prop wash avoids stirring seabed mud ("silt-out") while enforcing the GPIO18 auto-altitude seabed guard.',
     connection: '2-wire bidirectional pump power / PWM lead inside the umbilical tether',
-    esp32PinGroup: 'LEDC PWM output GPIO18 via H-bridge/ESC (planned wiring, to be confirmed)',
+    esp32PinGroup: 'LEDC PWM output GPIO18 via H-bridge/ESC with sonar guard (planned wiring, to be confirmed)',
     awsService: 'AWS IoT Core (heave trim telemetry)',
     zone: 'wet-epoxy-sealed',
     zoneLabel: 'Wet · Epoxy-Sealed',
-    explodeOffset: [0, 1.05, 0],
+    explodeOffset: [0, 1.15, 0],
   },
   {
     id: 'piezo-hydrophone',
     name: 'Piezo Hydrophone Acoustic Disc',
     shortLabel: 'Piezo (ADC1)',
     summary:
-      'Compact epoxy-sealed piezoelectric disc bonded to the lower frame to listen for pressurized seepage hiss near wall cracks.',
+      'Compact epoxy-sealed piezoelectric disc bonded to the lower frame above the bottom PVC skid runners to listen for pressurized seepage hiss near wall cracks.',
     connection: 'Shielded twisted-pair analog signal lead with conditioning resistor network to ESP32',
     esp32PinGroup: 'ADC1 analog input GPIO34 / ADC1_CH6 (planned wiring, to be confirmed)',
     awsService: 'AWS IoT Core → Amazon DynamoDB (acoustic seepage score)',
@@ -146,13 +147,26 @@ export const ROV_3D_PARTS: readonly Rov3DPartSpec[] = [
     name: 'Pressure / Depth Sensor',
     shortLabel: 'Pressure Sensor',
     summary:
-      'Epoxy-sealed hydrostatic transducer estimating shallow-water depth (~1 m) via surface-zeroed water pressure.',
+      'Epoxy-sealed hydrostatic transducer estimating depth below surface ((P − P₀)/(997 × 9.81)); cannot detect sloping seabeds alone (only flat tanks of known depth) so paired with the downward sonar altimeter.',
     connection: 'Shielded 3.3V / GND / signal wires routed through tether to ESP32 analog rail',
     esp32PinGroup: 'ADC1 analog input GPIO35 / ADC1_CH7 (planned wiring, to be confirmed)',
     awsService: 'AWS IoT Core → Amazon DynamoDB (depth telemetry)',
     zone: 'wet-epoxy-sealed',
     zoneLabel: 'Wet · Epoxy-Sealed',
     explodeOffset: [-0.45, 0.85, -0.35],
+  },
+  {
+    id: 'sonar-altimeter',
+    name: 'Downward Underwater Sonar Altimeter',
+    shortLabel: 'Sonar Altimeter',
+    summary:
+      'Downward-facing single-beam echosounder calibrated for water (~1480 m/s sound speed; avoiding optical VL53L0X silt scatter and uncalibrated air HC-SR04/JSN-SR04T modules) feeding GPIO18 minimum clearance.',
+    connection: 'Potted waterproof transducer lead (UART/I²C/analog) through umbilical tether to shore ESP32',
+    esp32PinGroup: 'UART2 / I²C / ADC1 altimeter channel feeding GPIO18 dive cutoff (planned wiring, to be confirmed)',
+    awsService: 'AWS IoT Core → Amazon DynamoDB (seabed altitude & guard telemetry)',
+    zone: 'wet-epoxy-sealed',
+    zoneLabel: 'Wet · Epoxy-Sealed',
+    explodeOffset: [-0.38, -0.85, 0.42],
   },
   {
     id: 'tether-cable',

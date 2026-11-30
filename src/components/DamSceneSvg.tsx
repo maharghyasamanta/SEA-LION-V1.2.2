@@ -1,5 +1,13 @@
 import { KeyboardEvent, MouseEvent } from 'react';
-import { DamCrack, RovState, SeverityThresholds, classifySeverity } from '../lib/crackAnalysis';
+import {
+  DamCrack,
+  RovState,
+  SeverityThresholds,
+  TANK_FLOOR_DEPTH_M,
+  TANK_GUARD_CLEARANCE_M,
+  classifySeverity,
+  computeTankAltitudeM,
+} from '../lib/crackAnalysis';
 import { InspectablePartId, PartInspectionDetails } from '../lib/partInspector';
 
 interface DamSceneSvgProps {
@@ -15,6 +23,8 @@ interface DamSceneSvgProps {
   hoveredDetails: PartInspectionDetails | null;
   onSelectPart: (partId: InspectablePartId | null) => void;
   onHoverPart: (partId: InspectablePartId | null) => void;
+  altitudeGuardEnabled?: boolean;
+  siltContactRisk?: boolean;
 }
 
 // SVG Coordinate mapping for 920 x 560 cross-section
@@ -45,9 +55,15 @@ export function DamSceneSvg({
   hoveredDetails,
   onSelectPart,
   onHoverPart,
+  altitudeGuardEnabled = true,
+  siltContactRisk = false,
 }: DamSceneSvgProps) {
   const rovX = xMToSvgX(rov.xM);
   const rovY = depthMToSvgY(rov.depthM);
+  const altitudeM = computeTankAltitudeM(rov.depthM, TANK_FLOOR_DEPTH_M);
+  const guardDepthM = TANK_FLOOR_DEPTH_M - TANK_GUARD_CLEARANCE_M;
+  const guardLineY = depthMToSvgY(guardDepthM);
+  const sonarBeamHeight = Math.max(10, Math.min(54, SILT_BED_Y - (rovY + 21)));
 
   // ROV geometry offsets relative to center
   const noseX = rovX + 34;
@@ -123,11 +139,13 @@ export function DamSceneSvg({
       case 'lasers':
         return { x: Math.min(620, WALL_FACE_X - 245), y: Math.max(158, rovY - 76) };
       case 'piezo':
-        return { x: Math.max(100, rovX - 95), y: Math.min(450, rovY + 34) };
+        return { x: Math.max(100, rovX - 80), y: Math.min(450, rovY + 34) };
+      case 'altimeter':
+        return { x: Math.max(100, rovX - 140), y: Math.min(448, rovY + 28) };
       case 'pressure':
-        return { x: Math.max(100, rovX - 115), y: Math.max(158, rovY - 78) };
+        return { x: Math.max(100, rovX - 135), y: Math.max(158, rovY - 82) };
       case 'thrusters':
-        return { x: Math.max(96, rovX - 140), y: Math.max(158, rovY - 76) };
+        return { x: Math.max(96, rovX - 140), y: Math.max(158, rovY - 84) };
       default: {
         const crackId = id.replace('crack-', '');
         const crack = cracks.find((c) => c.id === crackId);
@@ -286,6 +304,32 @@ export function DamSceneSvg({
         >
           Surface Level (0.00 m datum)
         </text>
+
+        {/* GPIO18 Seabed Auto-Altitude Guard Clearance Line (0.88 m in tank = 0.12 m clr) */}
+        {altitudeGuardEnabled && (
+          <g className="pointer-events-none">
+            <line
+              x1={WATER_LEFT}
+              y1={guardLineY}
+              x2={WALL_FACE_X}
+              y2={guardLineY}
+              className="stroke-sky-600/75 dark:stroke-cyan-400/70"
+              strokeWidth="1.4"
+              strokeDasharray="6 4"
+            />
+            <text
+              x={WALL_FACE_X - 12}
+              y={guardLineY - 5}
+              textAnchor="end"
+              fontSize="10"
+              fontFamily="JetBrains Mono, monospace"
+              fontWeight="700"
+              className="fill-sky-900 dark:fill-cyan-300"
+            >
+              GPIO18 Guard (0.12 m tank clr)
+            </text>
+          </g>
+        )}
 
         {/* Silt Bed at Bottom (1.00 m) */}
         <path
@@ -667,13 +711,13 @@ export function DamSceneSvg({
             onSelectPart(pinnedPartId === 'lasers' ? null : 'lasers');
           }}
         >
-          <rect x={rovX + 6} y={rovY - 30} width="26" height="18" rx="4" fill="transparent" />
+          <rect x={rovX + 8} y={rovY - 26} width="22" height="14" rx="4" fill="transparent" />
           {isHighlighted('lasers') && (
             <rect
-              x={rovX + 4}
-              y={laserPodY - 12}
-              width="24"
-              height="15"
+              x={rovX + 7}
+              y={laserPodY - 11}
+              width="22"
+              height="13"
               rx="4"
               fill="none"
               stroke="#22D3EE"
@@ -681,15 +725,15 @@ export function DamSceneSvg({
             />
           )}
           <rect
-            x={rovX + 6}
+            x={rovX + 9}
             y={rovY - 20}
-            width="18"
+            width="16"
             height="7"
             rx="2"
             className="fill-slate-700 stroke-slate-400"
             strokeWidth="1"
           />
-          <circle cx={rovX + 24} cy={rovY - 16.5} r="2.2" fill="#4ADE80" />
+          <circle cx={rovX + 25} cy={rovY - 16.5} r="2.2" fill="#4ADE80" />
         </g>
 
         {/* Primary interactive target for Twin 50 mm Lasers at the wall projection */}
@@ -727,9 +771,9 @@ export function DamSceneSvg({
           </text>
         </g>
 
-        {/* Sea Lion ROV Craft Body: Free-Flooding Open 1/2-inch PVC Frame + Sensors + 3 Thrusters */}
+        {/* Sea Lion ROV Craft Body: Free-Flooding Open 1/2-inch PVC Frame + Skids + Sensors + 3 Thrusters */}
         <g transform={`translate(${rovX}, ${rovY})`}>
-          {/* Open Free-Flooding 1/2-inch PVC Pipe Skeleton (top rail, lower runner, vertical struts, open interior) */}
+          {/* Open Free-Flooding 1/2-inch PVC Pipe Skeleton + Bottom Skid Runners */}
           <rect
             x="-30"
             y="-13"
@@ -750,16 +794,28 @@ export function DamSceneSvg({
             stroke="#475569"
             strokeWidth="1.2"
           />
-          {/* Front & Aft Vertical PVC Struts + T-Joints */}
-          <rect x="-26" y="-14" width="5" height="29" rx="1.5" fill="#CBD5E1" stroke="#475569" strokeWidth="1.1" />
-          <rect x="15" y="-14" width="5" height="29" rx="1.5" fill="#CBD5E1" stroke="#475569" strokeWidth="1.1" />
+          {/* Bottom PVC Skid Runners (protects altimeter, piezo, and camera from silt contact) */}
+          <rect
+            x="-34"
+            y="15.5"
+            width="60"
+            height="3.2"
+            rx="1.5"
+            fill="#94A3B8"
+            stroke="#334155"
+            strokeWidth="1"
+          />
+          {/* Front & Aft Vertical PVC Struts + Upper Riser */}
+          <rect x="-26" y="-14" width="5" height="30" rx="1.5" fill="#CBD5E1" stroke="#475569" strokeWidth="1.1" />
+          <rect x="15" y="-14" width="5" height="30" rx="1.5" fill="#CBD5E1" stroke="#475569" strokeWidth="1.1" />
+          <rect x="-3" y="-16" width="6" height="4" rx="1" fill="#CBD5E1" stroke="#475569" strokeWidth="0.9" />
           {/* Free-flooding PVC drain holes visible along bottom runner */}
           <circle cx="-14" cy="12.5" r="1.4" fill="#0F172A" />
           <circle cx="0" cy="12.5" r="1.4" fill="#0F172A" />
           <circle cx="11" cy="12.5" r="1.4" fill="#0F172A" />
 
-          {/* Small subtle frame nameplate */}
-          <text x="-4" y="-17" textAnchor="middle" fontSize="8.5" fontFamily="JetBrains Mono, monospace" fontWeight="700" className="fill-slate-900 dark:fill-slate-100">
+          {/* Centered interior frame nameplate */}
+          <text x="-5" y="2.5" textAnchor="middle" fontSize="7.5" fontFamily="JetBrains Mono, monospace" fontWeight="700" className="fill-slate-900 dark:fill-slate-100">
             SEA LION PVC
           </text>
 
@@ -777,9 +833,9 @@ export function DamSceneSvg({
             </g>
           )}
 
-          {/* 6. INTERACTIVE: 3 Thrusters (2 Horizontal Port/Starboard + 1 Centerline Vertical Dive) */}
-          <g {...partInteractiveProps('thrusters', 'Three Propulsion Thrusters (2 Horizontal, 1 Vertical)')}>
-            {/* T1 + T2: Port & Starboard Horizontal Pump Thrusters (flanking aft frame) */}
+          {/* 6. INTERACTIVE: 3 Thrusters (2 Horizontal Port/Starboard + High-Mounted Upper-Rail T3 Vertical) */}
+          <g {...partInteractiveProps('thrusters', 'Three Propulsion Thrusters (Upper-Rail T3 Vertical and 2 Horizontal)')}>
+            {/* T1 + T2: Port & Starboard Horizontal Pump Thrusters */}
             <rect
               x="-42"
               y="-10"
@@ -798,38 +854,52 @@ export function DamSceneSvg({
               className="fill-sky-800 dark:fill-cyan-600 stroke-slate-950"
               strokeWidth="1.1"
             />
-            {/* T3: Centerline Vertical Dive Pump Thruster */}
+            {/* T3: High-Mounted Upper-Rail Vertical Dive Thruster (reduces seabed silt kickup) */}
             <rect
-              x="-10"
-              y="-6"
+              x="-6"
+              y="-25"
               width="12"
-              height="13"
+              height="11"
               rx="2"
               className="fill-slate-800 stroke-cyan-300"
               strokeWidth="1.1"
             />
             {isHighlighted('thrusters') && (
-              <rect
-                x="-46"
-                y="-13"
-                width="54"
-                height="26"
-                rx="6"
-                fill="none"
-                stroke="#22D3EE"
-                strokeWidth="2.2"
-                strokeDasharray="4 3"
-              />
+              <>
+                <rect
+                  x="-45"
+                  y="-13"
+                  width="18"
+                  height="26"
+                  rx="5"
+                  fill="none"
+                  stroke="#22D3EE"
+                  strokeWidth="2"
+                  strokeDasharray="4 3"
+                />
+                <rect
+                  x="-9"
+                  y="-28"
+                  width="18"
+                  height="16"
+                  rx="4"
+                  fill="none"
+                  stroke="#22D3EE"
+                  strokeWidth="2"
+                  strokeDasharray="4 3"
+                />
+              </>
             )}
-            <rect x="-48" y="-12" width="58" height="26" rx="6" fill="transparent" />
+            <rect x="-46" y="-13" width="18" height="26" rx="5" fill="transparent" />
+            <rect x="-9" y="-28" width="18" height="17" rx="4" fill="transparent" />
           </g>
 
           {/* 7. INTERACTIVE: Pressure / Depth Sensor (top-aft PVC rail) */}
-          <g {...partInteractiveProps('pressure', 'Pressure and Depth Sensor')}>
+          <g {...partInteractiveProps('pressure', 'Pressure and Depth Sensor (GPIO35)')}>
             <rect
-              x="-18"
+              x="-26"
               y="-20"
-              width="12"
+              width="11"
               height="7"
               rx="2"
               className="fill-sky-700 dark:fill-cyan-500 stroke-slate-900"
@@ -837,63 +907,100 @@ export function DamSceneSvg({
             />
             {isHighlighted('pressure') && (
               <circle
-                cx="-12"
+                cx="-20.5"
                 cy="-16.5"
-                r="14"
+                r="11"
                 fill="none"
                 stroke="#22D3EE"
                 strokeWidth="2.2"
                 strokeDasharray="4 3"
               />
             )}
-            <rect x="-32" y="-34" width="34" height="22" rx="5" fill="transparent" />
+            <rect x="-30" y="-26" width="19" height="16" rx="4" fill="transparent" />
           </g>
 
-          {/* 8. INTERACTIVE: Piezo Hydrophone (bottom PVC skid sensor) */}
+          {/* 8. INTERACTIVE: Downward Underwater Sonar Altimeter (bottom-aft skid + ping beam) */}
+          <g {...partInteractiveProps('altimeter', 'Downward Underwater Sonar Altimeter')}>
+            <polygon
+              points={`-14,21 ${-14 - sonarBeamHeight * 0.42},${21 + sonarBeamHeight} ${-14 + sonarBeamHeight * 0.42},${21 + sonarBeamHeight}`}
+              fill={
+                siltContactRisk
+                  ? 'rgba(244, 63, 94, 0.28)'
+                  : altitudeGuardEnabled
+                    ? 'rgba(34, 211, 238, 0.22)'
+                    : 'rgba(148, 163, 184, 0.16)'
+              }
+              className="pointer-events-none"
+            />
+            <rect
+              x="-20"
+              y="16"
+              width="12"
+              height="6"
+              rx="1.8"
+              fill={siltContactRisk ? '#E11D48' : '#0891B2'}
+              stroke="#0F172A"
+              strokeWidth="1"
+            />
+            {isHighlighted('altimeter') && (
+              <circle
+                cx="-14"
+                cy="19"
+                r="13"
+                fill="none"
+                stroke="#22D3EE"
+                strokeWidth="2.2"
+                strokeDasharray="4 3"
+              />
+            )}
+            <rect x="-27" y="13" width="26" height="24" rx="5" fill="transparent" />
+          </g>
+
+          {/* 9. INTERACTIVE: Piezo Hydrophone (bottom-forward skid sensor) */}
           <g {...partInteractiveProps('piezo', 'Piezo Hydrophone Sensor')}>
             <circle
-              cx="8"
-              cy="19"
-              r="4.5"
+              cx="12"
+              cy="19.5"
+              r="4.2"
               fill={acousticScore >= 55 ? '#F43F5E' : '#38BDF8'}
               stroke="#0F172A"
               strokeWidth="1.2"
             />
             {isHighlighted('piezo') && (
               <circle
-                cx="8"
-                cy="19"
-                r="14"
+                cx="12"
+                cy="19.5"
+                r="13"
                 fill="none"
                 stroke="#22D3EE"
                 strokeWidth="2.2"
                 strokeDasharray="4 3"
               />
             )}
-            <rect x="-14" y="14" width="44" height="24" rx="5" fill="transparent" />
+            <rect x="2" y="13" width="22" height="22" rx="5" fill="transparent" />
           </g>
         </g>
 
-        {/* Live Depth Callout Pill inside Water Column */}
-        <g transform={`translate(${WATER_LEFT + 14}, ${SILT_BED_Y - 36})`}>
+        {/* Live Depth & Altitude Callout Pill (positioned in empty top air clear of ROV & cracks) */}
+        <g transform="translate(454, 14)" className="pointer-events-none">
           <rect
             x="0"
             y="0"
-            width="214"
-            height="26"
+            width="216"
+            height="28"
             rx="5"
-            className="fill-white/90 dark:fill-slate-950/90 stroke-slate-300 dark:stroke-slate-700"
+            className="fill-white/95 dark:fill-slate-950/95 stroke-slate-300 dark:stroke-slate-700"
             strokeWidth="1"
           />
           <text
             x="10"
-            y="17"
-            fontSize="12"
+            y="18"
+            fontSize="11"
             fontFamily="JetBrains Mono, monospace"
             fontWeight="700"
             className="fill-slate-900 dark:fill-cyan-300"
           >
-            SIMULATED DEPTH: {rov.depthM.toFixed(2)} m
+            DEPTH {rov.depthM.toFixed(2)} m · ALT {altitudeM.toFixed(2)} m
           </text>
         </g>
 
@@ -934,7 +1041,7 @@ export function DamSceneSvg({
         )}
 
         {/* PERMANENT HONESTY BADGE ON THE SCENE (included in any screenshot or Print/PDF) */}
-        <g transform="translate(14, 12)">
+        <g transform="translate(14, 12)" className="pointer-events-none">
           <rect
             x="0"
             y="0"

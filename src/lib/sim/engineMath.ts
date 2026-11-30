@@ -1,6 +1,7 @@
 import {
   ATMOSPHERIC_PRESSURE_KPA,
   LASER_SPACING_MM,
+  SEABED_GUARD_CLEARANCE_M,
   SeverityLevel,
   SeverityThresholds,
   classifySeverity,
@@ -36,12 +37,17 @@ export interface StepPhysicsOptions {
   currentPushX?: number; // signed lateral push in normalized X/s
   dragCoeff?: number;
   snagged?: boolean;
+  altitudeGuardEnabled?: boolean;
+  minAltitudeClearanceM?: number;
+  positiveBuoyancyTrim?: boolean;
+  seabedDepthAtX?: (xM: number) => number;
   solidSurfaceAtDepth?: (depthM: number) => SolidSurfaceProbe;
   obstacleRects?: readonly { minXM: number; maxXM: number; minDepthM: number; maxDepthM: number }[];
 }
 
 /**
  * Smooth velocity + water drag integration with water-column clamping,
+ * GPIO18 sonar seabed altitude guard, slight positive buoyancy trim,
  * solid-surface minimum standoff enforcement, and optional obstacle rejection.
  */
 export function stepVelocityPhysics(
@@ -56,6 +62,10 @@ export function stepVelocityPhysics(
     currentPushX = 0,
     dragCoeff = 5.4,
     snagged = false,
+    altitudeGuardEnabled = true,
+    minAltitudeClearanceM = SEABED_GUARD_CLEARANCE_M,
+    positiveBuoyancyTrim = true,
+    seabedDepthAtX,
     solidSurfaceAtDepth,
     obstacleRects = [],
   } = opts;
@@ -67,8 +77,30 @@ export function stepVelocityPhysics(
   const effInputX = snagged ? Math.min(0, inputX) * 0.45 : inputX;
   const effInputY = snagged ? Math.min(0, inputY) * 0.45 : inputY;
 
+  const localFloorDepth = seabedDepthAtX ? seabedDepthAtX(pose.xM) : config.depthRangeM[1];
+  const minSafeDepth = Math.max(config.bounds.minDepthM, localFloorDepth - minAltitudeClearanceM);
+  const currentAltM = Math.max(0, localFloorDepth - pose.depthM);
+
+  // Firmware auto-altitude guard (GPIO18): block downward dive below min clearance
+  let guardedInputY = effInputY;
+  let recoveryAccelY = 0;
+  if (altitudeGuardEnabled) {
+    if (currentAltM < minAltitudeClearanceM - 0.01) {
+      guardedInputY = Math.min(0, effInputY);
+      recoveryAccelY = -(depthSpan * 0.36);
+    } else if (currentAltM <= minAltitudeClearanceM + 0.02 && effInputY > 0) {
+      guardedInputY = 0;
+    }
+  }
+
+  // Slight positive buoyancy trim: when vertical input is idle, ROV drifts very slowly upward
+  const buoyancyAccelY =
+    positiveBuoyancyTrim && Math.abs(effInputY) < 0.01 && recoveryAccelY === 0
+      ? -Math.min(0.32, depthSpan * 0.03)
+      : 0;
+
   const accelX = effInputX * 1.45 + currentPushX;
-  const accelY = effInputY * (depthSpan * 0.68);
+  const accelY = guardedInputY * (depthSpan * 0.68) + recoveryAccelY + buoyancyAccelY;
 
   const damping = Math.exp(-dragCoeff * dt);
   let nextVx = pose.vx * damping + accelX * dt;
@@ -78,7 +110,7 @@ export function stepVelocityPhysics(
   if (Math.abs(effInputX) < 0.01 && Math.abs(currentPushX) < 0.005 && Math.abs(nextVx) < 0.004) {
     nextVx = 0;
   }
-  if (Math.abs(effInputY) < 0.01 && Math.abs(nextVy) < 0.004) {
+  if (Math.abs(guardedInputY) < 0.01 && recoveryAccelY === 0 && !positiveBuoyancyTrim && Math.abs(nextVy) < 0.004) {
     nextVy = 0;
   }
 
@@ -98,8 +130,14 @@ export function stepVelocityPhysics(
     nextDepthM = config.bounds.minDepthM;
     nextVy = Math.max(0, nextVy);
   }
-  if (nextDepthM > config.bounds.maxDepthM) {
-    nextDepthM = config.bounds.maxDepthM;
+
+  const nextFloorDepth = seabedDepthAtX ? seabedDepthAtX(nextXM) : config.depthRangeM[1];
+  const maxAllowedDepth = altitudeGuardEnabled
+    ? Math.min(config.bounds.maxDepthM, Math.max(config.bounds.minDepthM, nextFloorDepth - minAltitudeClearanceM))
+    : Math.min(config.bounds.maxDepthM, nextFloorDepth - 0.02);
+
+  if (nextDepthM > maxAllowedDepth) {
+    nextDepthM = maxAllowedDepth;
     nextVy = Math.min(0, nextVy);
   }
 
@@ -144,12 +182,15 @@ export function stepVelocityPhysics(
     }
   }
 
+  const finalAltitudeM = Math.max(0, (seabedDepthAtX ? seabedDepthAtX(nextXM) : config.depthRangeM[1]) - nextDepthM);
+
   return {
     ...pose,
     xM: Number(nextXM.toFixed(4)),
     depthM: Number(nextDepthM.toFixed(4)),
     vx: Number(nextVx.toFixed(4)),
     vy: Number(nextVy.toFixed(4)),
+    altitudeM: Number(finalAltitudeM.toFixed(2)),
   };
 }
 
@@ -386,6 +427,7 @@ export function buildScenePartDetails(
   inputVec: { vx: number; vy: number },
   tetherTensionPct: number,
   snagged = false,
+  altitudeGuardEnabled = true,
 ): ScenePartDetails {
   const acoustic = computeSceneAcousticScore(pose, config);
   const pressureKpa = computePressureKpaFromDepth(pose.depthM, ATMOSPHERIC_PRESSURE_KPA);
@@ -396,7 +438,7 @@ export function buildScenePartDetails(
     return {
       id: partId,
       name: 'Epoxy-Sealed USB Endoscope Camera',
-      whatItIs: 'Front-mounted waterproof USB 2.0 camera inside an epoxy-sealed cylinder (no acrylic dome).',
+      whatItIs: 'Front-mounted waterproof USB 2.0 camera protected above bottom PVC skid runners (no acrylic dome).',
       howItWorks: 'Streams raw inspection frames up the umbilical tether for dark-ridge visual candidate screening.',
       status: laser.onSurface ? 'Active' : 'Idle',
       readings: [
@@ -436,7 +478,7 @@ export function buildScenePartDetails(
     return {
       id: partId,
       name: 'Piezo Hydrophone Sensor (ADC1)',
-      whatItIs: 'Submersible piezoelectric disc bonded to the lower PVC skid.',
+      whatItIs: 'Submersible piezoelectric disc cradled above the bottom PVC skid runners.',
       howItWorks: 'Samples high-frequency seepage hiss or flow vibration along the inspected surface.',
       status:
         acoustic.status === 'Active Leak Detected'
@@ -457,9 +499,9 @@ export function buildScenePartDetails(
   if (partId === 'pressure') {
     return {
       id: partId,
-      name: 'Pressure / Depth Sensor',
-      whatItIs: 'Hydrostatic pressure transducer mounted on the upper PVC rail.',
-      howItWorks: 'Computes depth below the 0.00 m surface datum using depth = (P − P₀) / (997 × 9.81).',
+      name: 'Pressure / Depth Sensor (GPIO35)',
+      whatItIs: 'Hydrostatic pressure transducer measuring depth below the water surface ((P − P₀)/(997 × 9.81)).',
+      howItWorks: 'Tracks surface-zeroed depth; cannot see sloping seabeds or rocks alone (use flat-tank floor fallback only if depth is fixed).',
       status: pose.depthM >= config.bounds.maxDepthM * 0.9 ? 'Alert' : 'Active',
       readings: [
         { label: 'Pressure P (SIM)', value: `${pressureKpa.toFixed(2)} kPa` },
@@ -471,21 +513,50 @@ export function buildScenePartDetails(
     };
   }
 
-  if (partId === 'thrusters') {
-    const moving = Math.abs(pose.vx) > 0.02 || Math.abs(pose.vy) > 0.02;
+  if (partId === 'altimeter') {
+    const lowClearance = pose.altitudeM <= SEABED_GUARD_CLEARANCE_M + 0.02;
     return {
       id: partId,
-      name: '3-Thruster Array (2 Horizontal + 1 Vertical)',
-      whatItIs: 'Free-flooding propulsion pod with twin horizontal pump thrusters and one vertical dive thruster.',
-      howItWorks: 'Driven topside via ESP32 PWM channels (planned wiring, to be confirmed) to approach walls and hold depth.',
-      status: snagged ? 'Alert' : moving ? 'Active' : 'Idle',
+      name: 'Downward Underwater Sonar Altimeter',
+      whatItIs: 'Single-beam underwater echosounder (UART/I²C/analog) calibrated for ~1480 m/s sound speed in water.',
+      howItWorks: 'Feeds the ESP32 GPIO18 auto-altitude guard to block downward dive below 0.35 m clearance even in turbid silt (unlike IR/optical VL53L0X or uncalibrated air HC-SR04).',
+      status: pose.altitudeM < SEABED_GUARD_CLEARANCE_M - 0.01 || (altitudeGuardEnabled && lowClearance) ? 'Alert' : 'Active',
+      readings: [
+        { label: 'Seabed Altitude (SIM)', value: `${pose.altitudeM.toFixed(2)} m` },
+        {
+          label: 'GPIO18 Auto-Guard',
+          value: altitudeGuardEnabled
+            ? lowClearance
+              ? 'ENGAGED (Min 0.35 m)'
+              : 'Armed (Min 0.35 m)'
+            : 'Bypassed (OFF)',
+        },
+        { label: 'Speed of Sound', value: '~1480 m/s water' },
+      ],
+      awsService: 'AWS IoT Core → Amazon DynamoDB (seabed clearance telemetry)',
+      honestyNote: 'Altitude guard threshold & seabed profile shown here are SIMULATED.',
+    };
+  }
+
+  if (partId === 'thrusters') {
+    const moving = Math.abs(pose.vx) > 0.02 || Math.abs(pose.vy) > 0.02;
+    const guardBlocking = altitudeGuardEnabled && pose.altitudeM <= SEABED_GUARD_CLEARANCE_M + 0.01 && inputVec.vy > 0;
+    return {
+      id: partId,
+      name: '3-Thruster Array (Upper-Rail T3 + Skids)',
+      whatItIs: 'High-mounted vertical thruster (GPIO18) on the upper PVC rail plus twin horizontal pump thrusters.',
+      howItWorks: 'Upper-rail vertical mounting prevents downward prop wash from stirring seabed silt into the camera; frame trims slightly positive-buoyant.',
+      status: snagged || guardBlocking ? 'Alert' : moving ? 'Active' : 'Idle',
       readings: [
         { label: 'Port Horizontal (SIM)', value: `${pwm.portHorizontalPct}% PWM` },
         { label: 'Starboard Horizontal (SIM)', value: `${pwm.starboardHorizontalPct}% PWM` },
-        { label: 'Vertical Dive (SIM)', value: `${pwm.verticalDivePct}% PWM` },
+        {
+          label: 'Vertical T3 (GPIO18)',
+          value: guardBlocking ? '0% DIVE (Guard active)' : `${pwm.verticalDivePct}% PWM`,
+        },
       ],
       awsService: 'AWS IoT Core (planned actuator logs)',
-      honestyNote: 'Prototype bench frame is ~1 m shallow-water rated.',
+      honestyNote: 'Prototype bench frame is ~1 m shallow-water rated with slight positive buoyancy.',
     };
   }
 
@@ -552,6 +623,7 @@ export const CORE_PART_IDS: readonly CorePartId[] = [
   'lasers',
   'piezo',
   'pressure',
+  'altimeter',
   'thrusters',
   'tether',
   'shore-unit',

@@ -6,7 +6,8 @@ import {
   evaluateLawnmowerPose,
   stepTopDownPlanPose,
 } from '../../lib/sim/domainHelpers';
-import { SceneTarget } from '../../lib/sim/engineTypes';
+import { stepVelocityPhysics } from '../../lib/sim/engineMath';
+import { RovPhysicsPose, SceneTarget } from '../../lib/sim/engineTypes';
 import { SEABED_SCENE_CONFIG } from '../../lib/sim/sceneConfigs';
 import { SeverityBadge } from '../SeverityBadge';
 import { SharedSceneCanvas, SceneTargetMarker } from './SharedSceneCanvas';
@@ -56,7 +57,7 @@ export function SeabedSearchScene() {
   }, []);
 
   const stepCustomPose = useCallback(
-    (prev: any, ctx: CustomPoseStepperContext) => {
+    (prev: RovPhysicsPose, ctx: CustomPoseStepperContext) => {
       if (revisitTarget) {
         const dx = revisitTarget.xM - prev.xM;
         const dy = revisitTarget.depthM - prev.depthM;
@@ -84,10 +85,15 @@ export function SeabedSearchScene() {
         return { ...next, altitudeM };
       }
 
-      const nextX = Math.min(0.92, Math.max(0.08, prev.xM + ctx.inputX * 0.22 * ctx.dtSec));
-      const nextD = Math.min(11.4, Math.max(1.0, prev.depthM + ctx.inputY * 2.2 * ctx.dtSec));
-      recordCoverage(nextX, nextD, altitudeM);
-      return { ...prev, xM: nextX, depthM: nextD, vx: ctx.inputX * 0.2, vy: ctx.inputY, altitudeM };
+      const next = stepVelocityPhysics(prev, {
+        inputX: ctx.inputX,
+        inputY: ctx.inputY,
+        dtSec: ctx.dtSec,
+        config: ctx.config,
+        altitudeGuardEnabled: ctx.altitudeGuardEnabled,
+      });
+      recordCoverage(next.xM, next.depthM, altitudeM);
+      return next;
     },
     [altitudeM, lawnmowerOn, recordCoverage, revisitTarget, viewMode],
   );
@@ -174,6 +180,10 @@ export function SeabedSearchScene() {
       nudgePose={engine.nudgePose}
       pinnedDetails={engine.pinnedDetails}
       onCloseInspector={() => engine.setPinnedPartId(null)}
+      altitudeGuardEnabled={engine.altitudeGuardEnabled}
+      onToggleAltitudeGuard={() => engine.setAltitudeGuardEnabled((v) => !v)}
+      guardEngaged={engine.guardEngaged}
+      siltRisk={viewMode === 'side' ? engine.siltRisk : false}
       customDpadLabels={
         viewMode === 'plan'
           ? { up: 'Forward Speed', down: 'Reverse Speed', left: 'Turn Port Left', right: 'Turn Starboard Right' }
@@ -268,6 +278,8 @@ export function SeabedSearchScene() {
           acousticScore={engine.acoustic.score}
           isMoving={engine.isMoving}
           prefersReducedMotion={engine.prefersReducedMotion}
+          altitudeGuardEnabled={engine.altitudeGuardEnabled}
+          siltRisk={viewMode === 'side' ? engine.siltRisk : false}
           hoveredPartId={engine.hoveredPartId}
           pinnedPartId={engine.pinnedPartId}
           hoveredDetails={engine.hoveredDetails}
@@ -280,7 +292,7 @@ export function SeabedSearchScene() {
           customDepthChipLabel={
             viewMode === 'plan'
               ? `PLAN GRID 200×120 m · HDG ${Math.round(engine.pose.headingDeg)}° (SIM)`
-              : `SIDE ALTITUDE: ${altitudeM.toFixed(1)} m (SIM)`
+              : `SIDE DEPTH: ${engine.pose.depthM.toFixed(2)} m · ALT: ${engine.pose.altitudeM.toFixed(2)} m (SIM)`
           }
         >
           {viewMode === 'plan' ? (

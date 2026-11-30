@@ -126,17 +126,23 @@ export function Model3DFallback({
           Free-Flooding 1/2-Inch PVC Frame (Open Ends &amp; Drain Holes)
         </text>
 
-        {/* Thrusters */}
+        {/* Thrusters (High-mounted vertical T3 on upper rail) */}
         <rect x="278" y="184" width="30" height="36" rx="4" className="fill-sky-700 dark:fill-cyan-500" />
-        <rect x="386" y="114" width="48" height="24" rx="4" className="fill-sky-700 dark:fill-cyan-500" />
+        <rect x="386" y="102" width="48" height="24" rx="4" className="fill-sky-700 dark:fill-cyan-500" />
         <text x="410" y="205" textAnchor="middle" fontSize="11" className="fill-slate-700 dark:fill-slate-300">
-          2 Horizontal + 1 Vertical Pump Thrusters
+          2 Horizontal + Upper-Rail Vertical Thruster
         </text>
 
-        {/* Piezo + Pressure */}
-        <circle cx="468" cy="275" r="8" className="fill-amber-500" />
+        {/* Bottom PVC Skid Runners + Piezo + Sonar Altimeter + Pressure */}
+        <rect x="282" y="276" width="256" height="8" rx="4" className="fill-slate-400 dark:fill-slate-500" />
+        <circle cx="468" cy="272" r="8" className="fill-amber-500" />
         <text x="468" y="302" textAnchor="middle" fontSize="10" className="fill-slate-700 dark:fill-slate-300">
           Piezo (ADC1)
+        </text>
+        <rect x="355" y="272" width="26" height="12" rx="3" className="fill-cyan-600 dark:fill-cyan-400" />
+        <polygon points="368,284 352,326 384,326" fill="#22d3ee" fillOpacity="0.22" />
+        <text x="368" y="340" textAnchor="middle" fontSize="10" className="fill-cyan-800 dark:fill-cyan-300">
+          Sonar Altimeter (GPIO18)
         </text>
         <rect x="330" y="122" width="24" height="14" rx="2" className="fill-slate-500" />
         <text x="342" y="152" textAnchor="middle" fontSize="10" className="fill-slate-700 dark:fill-slate-300">

@@ -633,12 +633,22 @@ async function startDevServer() {
     const source: TelemetryPacket['source'] =
       sourceRaw === 'test_packet' || sourceRaw === 'cli_stream' ? sourceRaw : 'esp32_tether';
 
+    const rawAltitude = body.altitude_m !== undefined ? Number(body.altitude_m) : Math.max(0.35, 1.8 - depthM * 0.25);
+    const altitudeM = Number.isFinite(rawAltitude)
+      ? Number(Math.min(100, Math.max(0, rawAltitude)).toFixed(2))
+      : 0.45;
+    const altitudeGuardActive = body.altitude_guard_active !== false;
+    const buoyancyTrim = sanitizeSingleLineText(String(body.buoyancy_trim ?? 'Slight Positive'), 40) || 'Slight Positive';
+
     const packet: TelemetryPacket = {
       packet_id: `pkt_${crypto.randomBytes(5).toString('hex')}`,
       asset_id: assetId,
       timestamp: new Date().toISOString(),
       depth_m: Number(depthM.toFixed(2)),
       pressure_kpa: Number(pressureKpa.toFixed(2)),
+      altitude_m: altitudeM,
+      altitude_guard_active: altitudeGuardActive,
+      buoyancy_trim: buoyancyTrim,
       acoustic_hiss_pct: Number(hissPct.toFixed(1)),
       acoustic_state: classifyAcousticState(hissPct),
       battery_voltage_v: Number(batteryV.toFixed(2)),

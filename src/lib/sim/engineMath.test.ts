@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DEFAULT_THRESHOLDS } from '../crackAnalysis';
 import {
+  CORE_PART_IDS,
   GUIDED_DEMO_DURATION_SEC,
   buildScenePartDetails,
   computeLaserCalibration,
@@ -188,4 +189,75 @@ test('domain helpers cover offshore CP/bands, seabed plan/coverage, port turbidi
     32,
   );
   assert.ok(details.readings.some((r) => r.value === 'Uncalibrated'));
+});
+
+test('stepVelocityPhysics enforces 0.35 m GPIO18 seabed clearance, slight positive buoyancy drift, and altimeter inspection details', () => {
+  assert.ok(CORE_PART_IDS.includes('altimeter'));
+
+  const floorDepth = OFFSHORE_SCENE_CONFIG.depthRangeM[1]; // 30 m seabed
+  let pose = { xM: 0.4, depthM: 29.4, vx: 0, vy: 1.2, headingDeg: 0, altitudeM: 0.6 };
+  for (let i = 0; i < 20; i++) {
+    pose = stepVelocityPhysics(pose, {
+      inputX: 0,
+      inputY: 1,
+      dtSec: 0.04,
+      config: OFFSHORE_SCENE_CONFIG,
+      altitudeGuardEnabled: true,
+    });
+  }
+  assert.ok(pose.depthM <= floorDepth - 0.35 + 1e-4, `Guard failed: depth ${pose.depthM}`);
+  assert.ok(pose.altitudeM >= 0.35 - 1e-2, `Altitude fell below 0.35 m: ${pose.altitudeM}`);
+
+  // When bypassed (OFF), ROV can descend closer to seabed
+  let bypassed = { xM: 0.4, depthM: 29.6, vx: 0, vy: 0.5, headingDeg: 0, altitudeM: 0.4 };
+  for (let i = 0; i < 20; i++) {
+    bypassed = stepVelocityPhysics(bypassed, {
+      inputX: 0,
+      inputY: 1,
+      dtSec: 0.04,
+      config: OFFSHORE_SCENE_CONFIG,
+      altitudeGuardEnabled: false,
+    });
+  }
+  assert.ok(bypassed.depthM > floorDepth - 0.35, `Expected deeper dive when guard OFF, got ${bypassed.depthM}`);
+
+  // Uneven seabed profile clamping
+  const ridgePose = stepVelocityPhysics(
+    { xM: 0.5, depthM: 8.4, vx: 0, vy: 1, headingDeg: 0, altitudeM: 0.4 },
+    {
+      inputX: 0,
+      inputY: 1,
+      dtSec: 0.05,
+      config: PIPELINE_SCENE_CONFIG,
+      altitudeGuardEnabled: true,
+      seabedDepthAtX: () => 8.6,
+    },
+  );
+  assert.ok(ridgePose.depthM <= 8.6 - 0.35 + 1e-4);
+
+  // Idle slight positive buoyancy floats slowly upward
+  let idlePose = { xM: 0.4, depthM: 12.0, vx: 0, vy: 0, headingDeg: 0, altitudeM: 18 };
+  for (let i = 0; i < 15; i++) {
+    idlePose = stepVelocityPhysics(idlePose, {
+      inputX: 0,
+      inputY: 0,
+      dtSec: 0.05,
+      config: OFFSHORE_SCENE_CONFIG,
+      positiveBuoyancyTrim: true,
+    });
+  }
+  assert.ok(idlePose.depthM < 12.0, 'Slight positive buoyancy should drift gently upward when idle');
+
+  const altDetails = buildScenePartDetails(
+    'altimeter',
+    OFFSHORE_SCENE_CONFIG,
+    pose,
+    computeLaserCalibration(0.9, false, OFFSHORE_SCENE_CONFIG),
+    { vx: 0, vy: 1 },
+    30,
+    false,
+    true,
+  );
+  assert.equal(altDetails.status, 'Alert');
+  assert.ok(altDetails.readings.some((r) => r.value.includes('ENGAGED')));
 });

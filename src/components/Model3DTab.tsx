@@ -876,12 +876,11 @@ export default function Model3DTab({ darkMode }: Model3DTabProps) {
                 <span className="font-mono">{DESIGN_LASER_SPACING_LABEL}</span>.
               </li>
               <li>
-                Open 1/2-inch PVC pipes with drain holes flood freely; laser pen barrels, endoscope,
-                pump pods, piezo disc (ADC1), and pressure transducer are epoxy-sealed.
+                Open 1/2-inch PVC pipes with drain holes and bottom skid runners flood freely with slight positive buoyancy trim; laser pen barrels, endoscope,
+                pump pods, piezo disc (ADC1), pressure transducer, and downward sonar altimeter are epoxy-sealed.
               </li>
               <li>
-                Intended for shallow-water screening (~1 m); makes no depth-rating or absolute
-                metrology guarantees.
+                Vertical thruster mounts high on the upper rail to minimize seabed silt-out while the GPIO18 guard halts downward dive at minimum clearance (~0.35 m open water).
               </li>
             </ul>
           </section>

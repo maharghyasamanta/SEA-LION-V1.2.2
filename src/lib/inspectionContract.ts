@@ -183,6 +183,9 @@ export interface TelemetryPacket {
   timestamp: string;
   depth_m: number;
   pressure_kpa: number;
+  altitude_m?: number;
+  altitude_guard_active?: boolean;
+  buoyancy_trim?: string;
   acoustic_hiss_pct: number;
   acoustic_state: 'Ambient Flow' | 'Elevated Hiss' | 'Active Leak Detected';
   battery_voltage_v: number;

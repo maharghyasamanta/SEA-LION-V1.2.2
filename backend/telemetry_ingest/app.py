@@ -33,6 +33,7 @@ def lambda_handler(event, context):
     try:
         depth_m = float(body.get("depth_m"))
         pressure_kpa = float(body.get("pressure_kpa", 101.325 + 9.78 * depth_m))
+        altitude_m = float(body.get("altitude_m", max(0.35, 1.8 - depth_m * 0.25)))
         hiss_pct = float(body.get("acoustic_hiss_pct"))
         battery_v = float(body.get("battery_voltage_v", 14.8))
         thr_p = float(body.get("thruster_port_pct", 0))
@@ -45,6 +46,8 @@ def lambda_handler(event, context):
         return _json_response(400, {"error": "depth_m must be between 0 and 100 m."})
     if not (80.0 <= pressure_kpa <= 1200.0):
         return _json_response(400, {"error": "pressure_kpa must be between 80 and 1200 kPa."})
+    if not (0.0 <= altitude_m <= 100.0):
+        return _json_response(400, {"error": "altitude_m must be between 0 and 100 m."})
     if not (0.0 <= hiss_pct <= 100.0):
         return _json_response(400, {"error": "acoustic_hiss_pct must be between 0 and 100."})
     if not (8.0 <= battery_v <= 28.0):
@@ -54,6 +57,8 @@ def lambda_handler(event, context):
             return _json_response(400, {"error": "Thruster PWM % must be between 0 and 100."})
 
     acoustic_state = "Active Leak Detected" if hiss_pct >= 62 else ("Elevated Hiss" if hiss_pct >= 26 else "Ambient Flow")
+    altitude_guard_active = bool(body.get("altitude_guard_active", True))
+    buoyancy_trim = str(body.get("buoyancy_trim") or "Slight Positive")[:40]
     now = datetime.now(timezone.utc)
     packet_id = f"pkt_{uuid.uuid4().hex[:10]}"
     expires_at = int((now + timedelta(hours=24)).timestamp())
@@ -65,6 +70,9 @@ def lambda_handler(event, context):
         "asset_id": asset_id,
         "depth_m": Decimal(str(round(depth_m, 2))),
         "pressure_kpa": Decimal(str(round(pressure_kpa, 2))),
+        "altitude_m": Decimal(str(round(altitude_m, 2))),
+        "altitude_guard_active": altitude_guard_active,
+        "buoyancy_trim": buoyancy_trim,
         "acoustic_hiss_pct": Decimal(str(round(hiss_pct, 1))),
         "acoustic_state": acoustic_state,
         "battery_voltage_v": Decimal(str(round(battery_v, 2))),
@@ -86,6 +94,9 @@ def lambda_handler(event, context):
             "timestamp": item["timestamp"],
             "depth_m": round(depth_m, 2),
             "pressure_kpa": round(pressure_kpa, 2),
+            "altitude_m": round(altitude_m, 2),
+            "altitude_guard_active": altitude_guard_active,
+            "buoyancy_trim": buoyancy_trim,
             "acoustic_hiss_pct": round(hiss_pct, 1),
             "acoustic_state": acoustic_state,
             "battery_voltage_v": round(battery_v, 2),

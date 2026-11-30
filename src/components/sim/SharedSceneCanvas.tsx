@@ -33,6 +33,8 @@ export interface SharedSceneCanvasProps {
   coneOpacity?: number;
   spotlightOn?: boolean;
   snagged?: boolean;
+  altitudeGuardEnabled?: boolean;
+  siltRisk?: boolean;
   shoreUnitPos?: { x: number; y: number };
   surfaceLabelX?: number;
   targetPositions?: Record<string, { x: number; y: number }>;
@@ -71,6 +73,8 @@ export function SharedSceneCanvas({
   coneOpacity,
   spotlightOn = false,
   snagged = false,
+  altitudeGuardEnabled = true,
+  siltRisk = false,
   shoreUnitPos = { x: 108, y: 78 },
   surfaceLabelX = 904,
   targetPositions,
@@ -135,8 +139,9 @@ export function SharedSceneCanvas({
     if (id === 'camera') return { x: rovSvgPos.x + 42, y: rovSvgPos.y - 72 };
     if (id === 'lasers') return { x: (laserTargetX ?? rovSvgPos.x + 120) - 130, y: rovSvgPos.y - 72 };
     if (id === 'piezo') return { x: rovSvgPos.x - 80, y: rovSvgPos.y + 26 };
+    if (id === 'altimeter') return { x: rovSvgPos.x - 135, y: rovSvgPos.y + 26 };
     if (id === 'pressure') return { x: rovSvgPos.x - 95, y: rovSvgPos.y - 76 };
-    if (id === 'thrusters') return { x: rovSvgPos.x - 135, y: rovSvgPos.y - 72 };
+    if (id === 'thrusters') return { x: rovSvgPos.x - 135, y: rovSvgPos.y - 80 };
 
     const code = id.replace('target-', '');
     const custom = targetPositions?.[code];
@@ -290,6 +295,34 @@ export function SharedSceneCanvas({
               stroke="#57534E"
               strokeWidth="1.4"
             />
+            {orientationMode === 'side' && altitudeGuardEnabled && (() => {
+              const offsetPx = Math.min(44, Math.max(10, (0.35 / depthRange) * depthSpanPx));
+              const guardY = floorY - offsetPx;
+              return (
+                <g className="pointer-events-none">
+                  <line
+                    x1={waterLeft}
+                    y1={guardY}
+                    x2="920"
+                    y2={guardY}
+                    stroke="rgba(34, 211, 238, 0.55)"
+                    strokeWidth="1.2"
+                    strokeDasharray="6 4"
+                  />
+                  <text
+                    x={waterLeft + 14}
+                    y={guardY - 5}
+                    textAnchor="start"
+                    fontSize="9.5"
+                    fontFamily="JetBrains Mono, monospace"
+                    fontWeight="700"
+                    fill="#67E8F9"
+                  >
+                    GPIO18 Guard (0.35 m clr)
+                  </text>
+                </g>
+              );
+            })()}
 
             {/* Left Depth Scale Ruler */}
             <line x1={waterLeft} y1={surfaceY} x2={waterLeft} y2={floorY} stroke="#94A3B8" strokeWidth="1.8" />
@@ -391,6 +424,8 @@ export function SharedSceneCanvas({
             acousticScore={acousticScore}
             isMoving={isMoving}
             prefersReducedMotion={prefersReducedMotion}
+            altitudeGuardEnabled={altitudeGuardEnabled}
+            siltRisk={siltRisk}
             hoveredPartId={hoveredPartId}
             pinnedPartId={pinnedPartId}
             onSelectPart={onSelectPart}
@@ -400,7 +435,7 @@ export function SharedSceneCanvas({
 
         {overlayChildren}
 
-        {/* Bottom-left live SIMULATED depth chip */}
+        {/* Bottom-left live SIMULATED depth & altitude chip */}
         <g
           transform={`translate(${vbX + 98 * hudScale}, ${vbY + vbH - 42 * hudScale}) scale(${hudScale})`}
           className="pointer-events-none"
@@ -408,7 +443,7 @@ export function SharedSceneCanvas({
           <rect
             x="0"
             y="0"
-            width="256"
+            width="380"
             height="28"
             rx="5"
             fill="rgba(2, 6, 23, 0.9)"
@@ -418,12 +453,16 @@ export function SharedSceneCanvas({
           <text
             x="11"
             y="18.5"
-            fontSize="11.5"
+            fontSize="11"
             fontFamily="JetBrains Mono, monospace"
             fontWeight="700"
             fill="#67E8F9"
           >
-            {customDepthChipLabel ?? `SIMULATED DEPTH: ${pose.depthM.toFixed(2)} m`}
+            {customDepthChipLabel
+              ? orientationMode === 'side' && !customDepthChipLabel.includes('ALT')
+                ? `${customDepthChipLabel} · ALT ${pose.altitudeM.toFixed(2)} m`
+                : customDepthChipLabel
+              : `DEPTH: ${pose.depthM.toFixed(2)} m · ALT: ${pose.altitudeM.toFixed(2)} m (SIM)`}
           </text>
         </g>
 

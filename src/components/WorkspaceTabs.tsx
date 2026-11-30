@@ -2216,6 +2216,7 @@ export function TelemetryTab({
     setTelemetryErr(null);
     try {
       const depthM = Number((2.4 + Math.random() * 1.8).toFixed(2));
+      const altitudeM = Number(Math.max(0.35, 5.2 - depthM).toFixed(2));
       const hissPct = Math.round(28 + Math.random() * 55);
       const pkt = await ingestTelemetryPacket({
         apiBase,
@@ -2223,6 +2224,9 @@ export function TelemetryTab({
         packet: {
           asset_id: 'DAM-SPILLWAY-01',
           depth_m: depthM,
+          altitude_m: altitudeM,
+          altitude_guard_active: true,
+          buoyancy_trim: 'Slight Positive',
           acoustic_hiss_pct: hissPct,
           battery_voltage_v: 14.7,
           thruster_port_pct: 48,
@@ -2254,7 +2258,7 @@ export function TelemetryTab({
               </h1>
             </div>
             <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-300">
-              Polls <span className="font-mono">GET /api/telemetry/latest</span> every 4s. Thresholds: &lt;26 Ambient Flow · 26–61 Elevated Hiss · &ge;62 Active Leak Detected.
+              Polls <span className="font-mono">GET /api/telemetry/latest</span> every 4s. Thresholds: &lt;26 Ambient Flow · 26–61 Elevated Hiss · &ge;62 Active Leak Detected · GPIO18 Guard min 0.35 m seabed altitude.
             </p>
           </div>
 
@@ -2287,7 +2291,7 @@ export function TelemetryTab({
         )}
 
         {latestPacket ? (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
             <div className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B12] p-4 space-y-1">
               <p className="text-xs text-slate-600 dark:text-slate-400">Depth &amp; Pressure</p>
               <p className="font-mono tabular-nums text-xl font-bold text-slate-950 dark:text-cyan-300">
@@ -2295,6 +2299,20 @@ export function TelemetryTab({
               </p>
               <p className="font-mono tabular-nums text-xs text-slate-500">
                 {latestPacket.pressure_kpa.toFixed(1)} kPa · {latestPacket.asset_id}
+              </p>
+            </div>
+
+            <div
+              data-testid="telemetry-altitude-card"
+              className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B12] p-4 space-y-1"
+            >
+              <p className="text-xs text-slate-600 dark:text-slate-400">Seabed Altitude &amp; Guard</p>
+              <p className="font-mono tabular-nums text-xl font-bold text-emerald-800 dark:text-emerald-300">
+                {latestPacket.altitude_m !== undefined ? `${latestPacket.altitude_m.toFixed(2)} m` : '—'}
+              </p>
+              <p className="font-mono text-xs text-slate-500">
+                GPIO18 Guard: {latestPacket.altitude_guard_active ? 'Armed' : 'Standby'} ·{' '}
+                {latestPacket.buoyancy_trim ?? 'Slight Positive'}
               </p>
             </div>
 

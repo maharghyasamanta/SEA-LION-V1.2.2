@@ -14,6 +14,7 @@ export type CorePartId =
   | 'lasers'
   | 'piezo'
   | 'pressure'
+  | 'altimeter'
   | 'thrusters'
   | 'tether'
   | 'shore-unit';
