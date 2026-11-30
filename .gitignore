@@ -7,4 +7,6 @@ coverage/
 .env*
 !.env.example
 .sea-lion-data/
+.sealion-local-data/
+rov_incoming/
 .aws-sam/

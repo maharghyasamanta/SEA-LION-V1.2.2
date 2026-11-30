@@ -48,15 +48,25 @@ def lambda_handler(event, context):
         return _json_response(404, {"error": f"Inspection {inspection_id} not found."})
 
     cleaned = _clean_decimals(item)
-    s3_key = cleaned.pop("s3Key", None)
+    s3_key = cleaned.pop("s3Key", None) or cleaned.get("raw_image_key")
+    ann_key = cleaned.get("annotated_image_key")
     cleaned.pop("gsiPk", None)
     cleaned.pop("expiresAt", None)
     cleaned["source"] = "real-api"
 
-    if s3_key and cleaned.get("status") == "COMPLETED":
-        cleaned["imageUrl"] = s3.generate_presigned_url(
+    if s3_key and cleaned.get("status") in ("COMPLETED", "REVIEW_REQUIRED"):
+        presigned_raw = s3.generate_presigned_url(
             ClientMethod="get_object",
             Params={"Bucket": bucket_name, "Key": s3_key},
+            ExpiresIn=300,
+        )
+        cleaned["imageUrl"] = presigned_raw
+        cleaned["raw_image_url"] = presigned_raw
+
+    if ann_key and cleaned.get("status") in ("COMPLETED", "REVIEW_REQUIRED"):
+        cleaned["annotated_image_url"] = s3.generate_presigned_url(
+            ClientMethod="get_object",
+            Params={"Bucket": bucket_name, "Key": ann_key},
             ExpiresIn=300,
         )
 

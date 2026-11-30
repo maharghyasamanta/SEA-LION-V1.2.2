@@ -1,9 +1,10 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
 Description: >
-  Sea Lion Stage 2 Serverless Structural Screening Stack (ap-south-1, AWS Free Tier).
-  Deploys HTTP API + Lambda Authorizer, S3 Presigned POST upload pipeline,
-  Python 3.12 Pillow/NumPy CV Lambda, DynamoDB persistence, and CloudFront (OAC).
+  S.E.A.-L.I.O.N. Automated Underwater Structural Inspection & ROV Telemetry Stack (ap-south-1, AWS Free Tier).
+  Deploys HTTP API v2, S3 (30-day upload lifecycle), DynamoDB Inspections + Telemetry (24h TTL),
+  7 Python 3.12 Lambdas (health, presign upload_url, analyze, list_inspections, get_inspection,
+  compare, telemetry_ingest, telemetry_latest), and CloudFront (OAC).
 
 Parameters:
   UploadAccessSecret:
@@ -13,12 +14,12 @@ Parameters:
     Description: >
       Shared inspector access passcode validated by the HTTP API Lambda Authorizer
       (Authorization: Bearer <passcode>). Pass via --parameter-overrides or SAM prompt; never commit.
-  AllowedCorsOrigin:
+  ALLOWED_ORIGIN:
     Type: String
-    Default: "*"
+    Default: "https://localhost:3000"
     Description: >
-      Allowed CORS origin for API Gateway and S3 Presigned POST uploads.
-      Set to the CloudFront HTTPS URL (https://<dist>.cloudfront.net) after initial deployment.
+      Allowed CORS origin for API Gateway and S3 Presigned uploads.
+      Set to the CloudFront HTTPS URL (https://<dist>.cloudfront.net) during deployment.
   BudgetAlertEmail:
     Type: String
     Default: ""
@@ -52,14 +53,15 @@ Resources:
       LifecycleConfiguration:
         Rules:
           - Id: ExpireRawUploads30Days
-            Prefix: uploads/
+            Prefix: raw/
             Status: Enabled
             ExpirationInDays: 30
       CorsConfiguration:
         CorsRules:
           - AllowedOrigins:
-              - !Ref AllowedCorsOrigin
+              - !Ref ALLOWED_ORIGIN
             AllowedMethods:
+              - PUT
               - POST
               - GET
               - HEAD
@@ -87,6 +89,8 @@ Resources:
           AttributeType: S
         - AttributeName: createdAt
           AttributeType: S
+        - AttributeName: inspection_id
+          AttributeType: S
       KeySchema:
         - AttributeName: id
           KeyType: HASH
@@ -99,20 +103,48 @@ Resources:
               KeyType: RANGE
           Projection:
             ProjectionType: ALL
+        - IndexName: inspection_id-index
+          KeySchema:
+            - AttributeName: inspection_id
+              KeyType: HASH
+          Projection:
+            ProjectionType: ALL
+
+  TelemetryTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub "${AWS::StackName}-telemetry"
+      BillingMode: PAY_PER_REQUEST
+      SSESpecification:
+        SSEEnabled: true
+      TimeToLiveSpecification:
+        AttributeName: expiresAt
+        Enabled: true
+      AttributeDefinitions:
+        - AttributeName: pk
+          AttributeType: S
+        - AttributeName: timestamp
+          AttributeType: S
+      KeySchema:
+        - AttributeName: pk
+          KeyType: HASH
+        - AttributeName: timestamp
+          KeyType: RANGE
 
   SeaLionHttpApi:
     Type: AWS::Serverless::HttpApi
     Properties:
       StageName: $default
       DefaultRouteSettings:
-        ThrottlingBurstLimit: 20
-        ThrottlingRateLimit: 10
+        ThrottlingBurstLimit: 25
+        ThrottlingRateLimit: 12
       CorsConfiguration:
         AllowOrigins:
-          - !Ref AllowedCorsOrigin
+          - !Ref ALLOWED_ORIGIN
         AllowMethods:
           - GET
           - POST
+          - PUT
           - OPTIONS
         AllowHeaders:
           - Content-Type
@@ -167,7 +199,7 @@ Resources:
       Handler: app.lambda_handler
       Environment:
         Variables:
-          APP_STAGE: stage-2-screening
+          APP_STAGE: sealion-prod
           INSPECTIONS_BUCKET: !Ref InspectionsBucket
           INSPECTIONS_TABLE: !Ref InspectionsTable
           AUTH_CONFIGURED: "true"
@@ -196,7 +228,9 @@ Resources:
             - Effect: Allow
               Action:
                 - s3:PutObject
-              Resource: !Sub "${InspectionsBucket.Arn}/uploads/*"
+              Resource:
+                - !Sub "${InspectionsBucket.Arn}/uploads/*"
+                - !Sub "${InspectionsBucket.Arn}/raw/*"
       Events:
         UploadUrlPost:
           Type: HttpApi
@@ -206,17 +240,26 @@ Resources:
             Method: POST
             Auth:
               Authorizer: PasscodeAuthorizer
+        PresignPost:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref SeaLionHttpApi
+            Path: /api/uploads/presign
+            Method: POST
+            Auth:
+              Authorizer: PasscodeAuthorizer
 
-  ProcessInspectionFunction:
+  AnalyzeInspectionFunction:
     Type: AWS::Serverless::Function
     Properties:
-      FunctionName: !Sub "${AWS::StackName}-process-inspection"
-      CodeUri: backend/process_inspection/
+      FunctionName: !Sub "${AWS::StackName}-analyze"
+      CodeUri: backend/analyze/
       Handler: app.lambda_handler
       MemorySize: 512
       Timeout: 30
       Environment:
         Variables:
+          INSPECTIONS_BUCKET: !Ref InspectionsBucket
           INSPECTIONS_TABLE: !Ref InspectionsTable
       Policies:
         - DynamoDBCrudPolicy:
@@ -225,19 +268,20 @@ Resources:
             - Effect: Allow
               Action:
                 - s3:GetObject
+                - s3:PutObject
                 - s3:HeadObject
-              Resource: !Sub "arn:aws:s3:::${AWS::StackName}-${AWS::AccountId}-${AWS::Region}-inspections/uploads/*"
+              Resource:
+                - !Sub "${InspectionsBucket.Arn}/raw/*"
+                - !Sub "${InspectionsBucket.Arn}/annotated/*"
       Events:
-        S3UploadCreated:
-          Type: S3
+        AnalyzePost:
+          Type: HttpApi
           Properties:
-            Bucket: !Ref InspectionsBucket
-            Events: s3:ObjectCreated:*
-            Filter:
-              S3Key:
-                Rules:
-                  - Name: prefix
-                    Value: uploads/
+            ApiId: !Ref SeaLionHttpApi
+            Path: /api/inspections/analyze
+            Method: POST
+            Auth:
+              Authorizer: PasscodeAuthorizer
 
   GetInspectionFunction:
     Type: AWS::Serverless::Function
@@ -256,7 +300,10 @@ Resources:
             - Effect: Allow
               Action:
                 - s3:GetObject
-              Resource: !Sub "${InspectionsBucket.Arn}/uploads/*"
+              Resource:
+                - !Sub "${InspectionsBucket.Arn}/uploads/*"
+                - !Sub "${InspectionsBucket.Arn}/raw/*"
+                - !Sub "${InspectionsBucket.Arn}/annotated/*"
       Events:
         GetInspection:
           Type: HttpApi
@@ -285,6 +332,72 @@ Resources:
           Properties:
             ApiId: !Ref SeaLionHttpApi
             Path: /inspections
+            Method: GET
+            Auth:
+              Authorizer: PasscodeAuthorizer
+
+  CompareInspectionsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub "${AWS::StackName}-compare"
+      CodeUri: backend/compare/
+      Handler: app.lambda_handler
+      Environment:
+        Variables:
+          INSPECTIONS_TABLE: !Ref InspectionsTable
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref InspectionsTable
+      Events:
+        ComparePost:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref SeaLionHttpApi
+            Path: /api/inspections/compare
+            Method: POST
+            Auth:
+              Authorizer: PasscodeAuthorizer
+
+  TelemetryIngestFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub "${AWS::StackName}-telemetry-ingest"
+      CodeUri: backend/telemetry_ingest/
+      Handler: app.lambda_handler
+      Environment:
+        Variables:
+          TELEMETRY_TABLE: !Ref TelemetryTable
+      Policies:
+        - DynamoDBWritePolicy:
+            TableName: !Ref TelemetryTable
+      Events:
+        TelemetryIngestPost:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref SeaLionHttpApi
+            Path: /api/telemetry/ingest
+            Method: POST
+            Auth:
+              Authorizer: PasscodeAuthorizer
+
+  TelemetryLatestFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub "${AWS::StackName}-telemetry-latest"
+      CodeUri: backend/telemetry_latest/
+      Handler: app.lambda_handler
+      Environment:
+        Variables:
+          TELEMETRY_TABLE: !Ref TelemetryTable
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref TelemetryTable
+      Events:
+        TelemetryLatestGet:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref SeaLionHttpApi
+            Path: /api/telemetry/latest
             Method: GET
             Auth:
               Authorizer: PasscodeAuthorizer
@@ -414,11 +527,14 @@ Outputs:
     Description: Health check URL
     Value: !Sub "https://${SeaLionHttpApi}.execute-api.${AWS::Region}.amazonaws.com/health"
   InspectionsBucketName:
-    Description: Private S3 bucket storing uploaded inspection frames
+    Description: Private S3 bucket storing uploaded and annotated inspection frames
     Value: !Ref InspectionsBucket
   InspectionsTableName:
     Description: DynamoDB table storing inspection records
     Value: !Ref InspectionsTable
+  TelemetryTableName:
+    Description: DynamoDB table storing 24h TTL ROV telemetry packets
+    Value: !Ref TelemetryTable
   FrontendBucketName:
     Description: S3 bucket name for Vite dist/ upload
     Value: !Ref FrontendBucket

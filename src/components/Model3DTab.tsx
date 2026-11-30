@@ -253,6 +253,11 @@ export default function Model3DTab({ darkMode }: Model3DTabProps) {
       initialDark: darkModeRef.current,
     });
     sceneBuildRef.current = sceneBuild;
+    sceneBuild.updateVisualStates({
+      hoveredId: hoveredIdRef.current,
+      selectedId: selectedIdRef.current,
+      dryWetMode: dryWetRef.current,
+    });
 
     if (!isSoftwareGl) {
       renderer.compile(scene, camera);
@@ -277,28 +282,30 @@ export default function Model3DTab({ darkMode }: Model3DTabProps) {
       requestRender();
     });
 
-    function afterDraw(cb: () => void) {
+    function afterDraw(cb: () => void, cooldownMs: number) {
       if (disposed || contextLost) return;
       const gl = renderer.getContext() as WebGL2RenderingContext;
       if (typeof gl.fenceSync === 'function') {
         const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
         gl.flush();
+        let polls = 0;
         const poll = () => {
           if (disposed || contextLost) {
             if (sync) gl.deleteSync(sync);
             return;
           }
+          polls += 1;
           const state = sync ? gl.getSyncParameter(sync, gl.SYNC_STATUS) : gl.SIGNALED;
-          if (state === gl.UNSIGNALED) {
+          if (state === gl.UNSIGNALED && polls < 12) {
             frameId = window.setTimeout(poll, 5);
           } else {
             if (sync) gl.deleteSync(sync);
-            frameId = window.setTimeout(cb, 80);
+            frameId = window.setTimeout(cb, cooldownMs);
           }
         };
         frameId = window.setTimeout(poll, 5);
       } else {
-        frameId = window.setTimeout(cb, 80);
+        frameId = window.setTimeout(cb, cooldownMs);
       }
     }
 
@@ -412,7 +419,7 @@ export default function Model3DTab({ darkMode }: Model3DTabProps) {
         };
 
         if (isSoftwareGl) {
-          afterDraw(done);
+          afterDraw(done, keepGoing ? 80 : 16);
         } else {
           done();
         }

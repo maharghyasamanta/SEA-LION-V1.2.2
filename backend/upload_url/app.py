@@ -6,9 +6,10 @@ from datetime import datetime, timedelta, timezone
 
 import boto3
 
-MIN_BYTES = 1024
-MAX_BYTES = 5 * 1024 * 1024
-ALLOWED_TYPES = {"image/jpeg": ".jpg", "image/png": ".png"}
+MIN_BYTES = 128
+MAX_BYTES = 12 * 1024 * 1024
+ALLOWED_TYPES = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp"}
+ASSET_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 ALLOWED_INFRA = {
     "water-tank",
     "irrigation-canal",
@@ -48,6 +49,38 @@ def lambda_handler(event, context):
     except json.JSONDecodeError:
         return _json_response(400, {"error": "Invalid JSON request body."})
 
+    # New PUT presign pipeline format: { asset_id, filename, content_type, content_length }
+    if "content_type" in body or "asset_id" in body:
+        asset_id = str(body.get("asset_id") or "DAM-SPILLWAY-01").strip()
+        if not ASSET_ID_RE.match(asset_id):
+            return _json_response(400, {"error": "asset_id must match ^[A-Za-z0-9._-]{1,64}$."})
+        content_type = str(body.get("content_type") or "").strip()
+        if content_type not in ALLOWED_TYPES:
+            return _json_response(400, {"error": "content_type must be image/jpeg, image/png, or image/webp."})
+        content_len = int(body.get("content_length") or 0)
+        if content_len < MIN_BYTES or content_len > MAX_BYTES:
+            return _json_response(400, {"error": f"content_length must be between {MIN_BYTES} and {MAX_BYTES}."})
+
+        ext = ALLOWED_TYPES[content_type]
+        key = f"raw/{asset_id}/{int(datetime.now(timezone.utc).timestamp())}_{uuid.uuid4().hex[:8]}{ext}"
+        put_url = s3.generate_presigned_url(
+            "put_object",
+            Params={"Bucket": bucket_name, "Key": key, "ContentType": content_type},
+            ExpiresIn=120,
+        )
+        return _json_response(
+            200,
+            {
+                "upload_url": put_url,
+                "uploadMethod": "PUT",
+                "uploadUrl": put_url,
+                "key": key,
+                "expiresInSeconds": 120,
+                "maxFileSizeBytes": MAX_BYTES,
+            },
+        )
+
+    # Legacy POST presign format
     filename = _clean_text(body.get("filename"), 120)
     content_type = str(body.get("contentType") or "").strip()
     try:
@@ -58,7 +91,7 @@ def lambda_handler(event, context):
     if not filename:
         return _json_response(400, {"error": "filename is required."})
     if content_type not in ALLOWED_TYPES:
-        return _json_response(400, {"error": "contentType must be image/jpeg or image/png."})
+        return _json_response(400, {"error": "contentType must be image/jpeg, image/png, or image/webp."})
     if file_size < MIN_BYTES or file_size > MAX_BYTES:
         return _json_response(
             400,
@@ -85,6 +118,7 @@ def lambda_handler(event, context):
     table = dynamodb.Table(table_name)
     item = {
         "id": inspection_id,
+        "inspection_id": inspection_id,
         "gsiPk": "ALL",
         "status": "PENDING",
         "filename": filename,

@@ -6,30 +6,42 @@ import {
   InfrastructureType,
   InspectionStatus,
   RealInspectionResult,
+  TelemetryPacket,
 } from '../src/lib/inspectionContract';
 import { ScreeningOutput } from './imageScreening';
 
 const SAFE_ID_RE = /^insp_[a-zA-Z0-9_-]{4,64}$/;
+const SAFE_KEY_RE = /^[A-Za-z0-9._/-]{1,240}$/;
 
 export interface ListInspectionFilters {
   infrastructureType?: string;
   dataSource?: string;
+  ingestion_source?: string;
+  asset_id?: string;
   status?: string;
   search?: string;
 }
 
+interface StorePayload {
+  inspections: RealInspectionResult[];
+  telemetry: TelemetryPacket[];
+}
+
 export class InspectionStore {
   private readonly rootDir: string;
-  private readonly indexFile: string;
+  private readonly storeFile: string;
   private readonly uploadsDir: string;
+  private readonly imagesDir: string;
 
-  constructor(baseDir = path.resolve(process.cwd(), '.sea-lion-data')) {
+  constructor(baseDir = path.resolve(process.cwd(), '.sealion-local-data')) {
     this.rootDir = path.resolve(baseDir);
-    this.indexFile = path.join(this.rootDir, 'inspections.json');
+    this.storeFile = path.join(this.rootDir, 'store.json');
     this.uploadsDir = path.join(this.rootDir, 'uploads');
+    this.imagesDir = path.join(this.rootDir, 'images');
     fs.mkdirSync(this.uploadsDir, { recursive: true });
-    if (!fs.existsSync(this.indexFile)) {
-      this.writeAll([]);
+    fs.mkdirSync(this.imagesDir, { recursive: true });
+    if (!fs.existsSync(this.storeFile)) {
+      this.writeStore({ inspections: [], telemetry: [] });
     }
   }
 
@@ -40,6 +52,23 @@ export class InspectionStore {
     return id;
   }
 
+  assertSafeKey(key: string): string {
+    const clean = key.replace(/^\/+/, '');
+    if (!SAFE_KEY_RE.test(clean) || clean.includes('..') || clean.startsWith('/')) {
+      throw new Error('Invalid storage key.');
+    }
+    const resolved = path.resolve(this.imagesDir, clean);
+    if (!resolved.startsWith(this.imagesDir + path.sep)) {
+      throw new Error('Unsafe storage key rejected.');
+    }
+    return clean;
+  }
+
+  resolveImageKeyPath(key: string): string {
+    const clean = this.assertSafeKey(key);
+    return path.resolve(this.imagesDir, clean);
+  }
+
   private resolveSafePath(...segments: string[]): string {
     const resolved = path.resolve(this.rootDir, ...segments);
     if (!resolved.startsWith(this.rootDir + path.sep)) {
@@ -48,21 +77,80 @@ export class InspectionStore {
     return resolved;
   }
 
-  private readAll(): RealInspectionResult[] {
+  private readStore(): StorePayload {
     try {
-      const raw = fs.readFileSync(this.indexFile, 'utf8');
+      const raw = fs.readFileSync(this.storeFile, 'utf8');
       const parsed = JSON.parse(raw);
-      return Array.isArray(parsed) ? (parsed as RealInspectionResult[]) : [];
+      if (Array.isArray(parsed)) {
+        return { inspections: parsed as RealInspectionResult[], telemetry: [] };
+      }
+      if (parsed && typeof parsed === 'object') {
+        const obj = parsed as Partial<StorePayload>;
+        return {
+          inspections: Array.isArray(obj.inspections) ? obj.inspections : [],
+          telemetry: Array.isArray(obj.telemetry) ? obj.telemetry : [],
+        };
+      }
+      return { inspections: [], telemetry: [] };
     } catch {
-      return [];
+      return { inspections: [], telemetry: [] };
     }
   }
 
-  private writeAll(items: RealInspectionResult[]): void {
+  private writeStore(payload: StorePayload): void {
     fs.mkdirSync(this.rootDir, { recursive: true });
-    const tmp = `${this.indexFile}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(items, null, 2), 'utf8');
-    fs.renameSync(tmp, this.indexFile);
+    const tmp = `${this.storeFile}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(payload, null, 2), 'utf8');
+    fs.renameSync(tmp, this.storeFile);
+  }
+
+  saveImageByKey(key: string, buffer: Buffer): string {
+    const filePath = this.resolveImageKeyPath(key);
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+    fs.writeFileSync(filePath, buffer);
+    return filePath;
+  }
+
+  readImageByKey(key: string): Buffer | null {
+    const filePath = this.resolveImageKeyPath(key);
+    if (!fs.existsSync(filePath)) return null;
+    return fs.readFileSync(filePath);
+  }
+
+  getImageFileByKey(key: string): { filePath: string; contentType: AllowedContentType } | null {
+    const filePath = this.resolveImageKeyPath(key);
+    if (!fs.existsSync(filePath)) return null;
+    const lower = filePath.toLowerCase();
+    const contentType: AllowedContentType = lower.endsWith('.png')
+      ? 'image/png'
+      : lower.endsWith('.webp')
+        ? 'image/webp'
+        : 'image/jpeg';
+    return { filePath, contentType };
+  }
+
+  saveAnalyzedRecord(record: RealInspectionResult): RealInspectionResult {
+    const safeId = this.assertSafeId(record.id);
+    const data = this.readStore();
+    const filtered = data.inspections.filter((r) => r.id !== safeId);
+    filtered.unshift({ ...record, id: safeId, inspection_id: safeId, source: 'real-api' });
+    this.writeStore({ ...data, inspections: filtered });
+    return filtered[0];
+  }
+
+  saveTelemetryPacket(packet: TelemetryPacket): TelemetryPacket {
+    const data = this.readStore();
+    const next = [packet, ...data.telemetry].slice(0, 100);
+    this.writeStore({ ...data, telemetry: next });
+    return packet;
+  }
+
+  getTelemetryLatest(): { latest: TelemetryPacket | null; packets: TelemetryPacket[] } {
+    const data = this.readStore();
+    return {
+      latest: data.telemetry[0] ?? null,
+      packets: data.telemetry.slice(0, 20),
+    };
   }
 
   createPendingInspection(input: {
@@ -75,11 +163,15 @@ export class InspectionStore {
     locationLabel: string;
     notes?: string;
     dataSource: DataSourceType;
+    asset_id?: string;
+    ingestion_source?: RealInspectionResult['ingestion_source'];
   }): RealInspectionResult {
     const safeId = this.assertSafeId(input.id);
     const now = new Date().toISOString();
     const record: RealInspectionResult = {
       id: safeId,
+      inspection_id: safeId,
+      asset_id: input.asset_id ?? 'ASSET-UNSPECIFIED',
       status: 'PENDING',
       filename: input.filename,
       contentType: input.contentType,
@@ -89,21 +181,23 @@ export class InspectionStore {
       locationLabel: input.locationLabel,
       notes: input.notes,
       dataSource: input.dataSource,
+      ingestion_source: input.ingestion_source ?? (input.dataSource === 'demo-synthetic' ? 'demo_sample' : 'manual_upload'),
       processingOrigin: 'local-node-cv',
       createdAt: now,
       updatedAt: now,
       source: 'real-api',
     };
 
-    const items = this.readAll().filter((r) => r.id !== safeId);
+    const data = this.readStore();
+    const items = data.inspections.filter((r) => r.id !== safeId);
     items.unshift(record);
-    this.writeAll(items);
+    this.writeStore({ ...data, inspections: items });
     return record;
   }
 
   saveUploadedImage(id: string, contentType: AllowedContentType, buffer: Buffer): string {
     const safeId = this.assertSafeId(id);
-    const ext = contentType === 'image/png' ? 'png' : 'jpg';
+    const ext = contentType === 'image/png' ? 'png' : contentType === 'image/webp' ? 'webp' : 'jpg';
     const itemDir = this.resolveSafePath('uploads', safeId);
     fs.mkdirSync(itemDir, { recursive: true });
     const filePath = this.resolveSafePath('uploads', safeId, `original.${ext}`);
@@ -121,22 +215,30 @@ export class InspectionStore {
     if (fs.existsSync(jpgPath)) {
       return { filePath: jpgPath, contentType: 'image/jpeg' };
     }
+    const webpPath = this.resolveSafePath('uploads', safeId, 'original.webp');
+    if (fs.existsSync(webpPath)) {
+      return { filePath: webpPath, contentType: 'image/webp' };
+    }
+    const rec = this.getInspection(safeId);
+    if (rec?.raw_image_key) {
+      return this.getImageFileByKey(rec.raw_image_key);
+    }
     return null;
   }
 
   updateStatus(id: string, status: InspectionStatus, errorMessage?: string): RealInspectionResult | null {
     const safeId = this.assertSafeId(id);
-    const items = this.readAll();
-    const idx = items.findIndex((r) => r.id === safeId);
+    const data = this.readStore();
+    const idx = data.inspections.findIndex((r) => r.id === safeId);
     if (idx === -1) return null;
-    items[idx] = {
-      ...items[idx],
+    data.inspections[idx] = {
+      ...data.inspections[idx],
       status,
       errorMessage,
       updatedAt: new Date().toISOString(),
     };
-    this.writeAll(items);
-    return items[idx];
+    this.writeStore(data);
+    return data.inspections[idx];
   }
 
   saveCompletedInspection(
@@ -144,14 +246,15 @@ export class InspectionStore {
     actualBytes: number,
     actualContentType: AllowedContentType,
     screening: ScreeningOutput,
+    extra?: Partial<RealInspectionResult>,
   ): RealInspectionResult | null {
     const safeId = this.assertSafeId(id);
-    const items = this.readAll();
-    const idx = items.findIndex((r) => r.id === safeId);
+    const data = this.readStore();
+    const idx = data.inspections.findIndex((r) => r.id === safeId);
     if (idx === -1) return null;
 
-    items[idx] = {
-      ...items[idx],
+    data.inspections[idx] = {
+      ...data.inspections[idx],
       status: 'COMPLETED',
       contentType: actualContentType,
       fileSizeBytes: actualBytes,
@@ -171,19 +274,20 @@ export class InspectionStore {
       errorMessage: undefined,
       updatedAt: new Date().toISOString(),
       source: 'real-api',
+      ...extra,
     };
-    this.writeAll(items);
-    return items[idx];
+    this.writeStore(data);
+    return data.inspections[idx];
   }
 
   getInspection(id: string): RealInspectionResult | null {
     if (!SAFE_ID_RE.test(id)) return null;
-    return this.readAll().find((r) => r.id === id) ?? null;
+    return this.readStore().inspections.find((r) => r.id === id) ?? null;
   }
 
   listInspections(filters: ListInspectionFilters = {}): RealInspectionResult[] {
     const q = filters.search?.trim().toLowerCase() ?? '';
-    return this.readAll().filter((item) => {
+    return this.readStore().inspections.filter((item) => {
       if (
         filters.infrastructureType &&
         filters.infrastructureType !== 'all' &&
@@ -194,11 +298,21 @@ export class InspectionStore {
       if (filters.dataSource && filters.dataSource !== 'all' && item.dataSource !== filters.dataSource) {
         return false;
       }
+      if (
+        filters.ingestion_source &&
+        filters.ingestion_source !== 'all' &&
+        item.ingestion_source !== filters.ingestion_source
+      ) {
+        return false;
+      }
+      if (filters.asset_id && filters.asset_id !== 'all' && item.asset_id !== filters.asset_id) {
+        return false;
+      }
       if (filters.status && filters.status !== 'all' && item.status !== filters.status) {
         return false;
       }
       if (q) {
-        const hay = `${item.id} ${item.filename} ${item.inspectionName ?? ''} ${item.locationLabel ?? ''} ${item.notes ?? ''}`.toLowerCase();
+        const hay = `${item.id} ${item.asset_id ?? ''} ${item.filename} ${item.inspectionName ?? ''} ${item.locationLabel ?? ''} ${item.notes ?? ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;

@@ -1,9 +1,13 @@
 import {
+  AllowedContentType,
+  ComparisonResult,
   DataSourceType,
   HealthResponse,
   HealthStatusKind,
   InfrastructureType,
+  IngestionSource,
   RealInspectionResult,
+  TelemetryPacket,
   UploadUrlRequest,
   UploadUrlResponse,
 } from './inspectionContract';
@@ -13,12 +17,18 @@ export type { RealInspectionResult };
 export interface UploadAndAnalyzeOptions {
   file: Blob;
   filename: string;
-  contentType?: 'image/jpeg' | 'image/png';
+  contentType?: AllowedContentType;
   inspectionName: string;
   infrastructureType: InfrastructureType;
   locationLabel: string;
   notes?: string;
   dataSource: DataSourceType;
+  assetId?: string;
+  waterDepthM?: number;
+  trace?: [number, number][];
+  autoDetect?: boolean;
+  calibrationMmPerPx?: number;
+  ingestionSource?: IngestionSource;
   apiBase: string;
   accessToken?: string;
   fetchFn?: typeof fetch;
@@ -119,6 +129,113 @@ export async function probeHealthStatus({
   }
 }
 
+export async function presignAndAnalyzeInspection({
+  file,
+  filename,
+  contentType,
+  inspectionName,
+  infrastructureType,
+  locationLabel,
+  notes,
+  assetId = 'DAM-SPILLWAY-01',
+  waterDepthM = 2.5,
+  trace,
+  autoDetect = true,
+  calibrationMmPerPx,
+  ingestionSource = 'manual_upload',
+  apiBase,
+  accessToken,
+  fetchFn = fetch,
+  onProgress,
+}: UploadAndAnalyzeOptions): Promise<RealInspectionResult> {
+  const cleanBase = apiBase.replace(/\/$/, '');
+  const presignUrl = cleanBase ? `${cleanBase}/api/uploads/presign` : '/api/uploads/presign';
+  const analyzeUrl = cleanBase ? `${cleanBase}/api/inspections/analyze` : '/api/inspections/analyze';
+
+  const resolvedType: AllowedContentType =
+    contentType ??
+    (file.type === 'image/jpeg' ||
+    filename.toLowerCase().endsWith('.jpg') ||
+    filename.toLowerCase().endsWith('.jpeg')
+      ? 'image/jpeg'
+      : file.type === 'image/webp' || filename.toLowerCase().endsWith('.webp')
+        ? 'image/webp'
+        : 'image/png');
+
+  onProgress?.('Requesting presigned upload URL...');
+  const presignRes = await fetchFn(presignUrl, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      ...buildAuthHeaders(accessToken),
+    },
+    body: JSON.stringify({
+      asset_id: assetId,
+      filename,
+      content_type: resolvedType,
+      content_length: file.size,
+      ingestion_source: ingestionSource,
+    }),
+  });
+  if (!presignRes.ok) {
+    throw new Error(await parseJsonError(presignRes, 'Upload presign failed'));
+  }
+
+  const presignData = (await presignRes.json()) as {
+    upload_url?: string;
+    uploadUrl?: string;
+    key?: string;
+  };
+  const putTarget = presignData.upload_url ?? presignData.uploadUrl;
+  if (!putTarget || !presignData.key) {
+    throw new Error('Presign response missing upload_url or key.');
+  }
+
+  onProgress?.('Uploading frame to storage...');
+  const isLocal = putTarget.startsWith('/');
+  const putRes = await fetchFn(putTarget, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': resolvedType,
+      ...(isLocal ? buildAuthHeaders(accessToken) : {}),
+    },
+    body: file,
+  });
+  if (!putRes.ok) {
+    throw new Error(await parseJsonError(putRes, 'Frame upload failed'));
+  }
+
+  onProgress?.('Running deterministic 50 mm laser + half-prominence width analysis...');
+  const analyzeRes = await fetchFn(analyzeUrl, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      ...buildAuthHeaders(accessToken),
+    },
+    body: JSON.stringify({
+      image_key: presignData.key,
+      asset_id: assetId,
+      water_depth_m: waterDepthM,
+      trace: trace && trace.length >= 2 ? trace : undefined,
+      auto_detect: autoDetect,
+      calibration_mm_per_px: calibrationMmPerPx,
+      ingestion_source: ingestionSource,
+      inspection_name: inspectionName,
+      infrastructureType,
+      location_label: locationLabel,
+      notes,
+    }),
+  });
+  if (!analyzeRes.ok) {
+    throw new Error(await parseJsonError(analyzeRes, 'Inspection analysis failed'));
+  }
+
+  const record = (await analyzeRes.json()) as RealInspectionResult;
+  return { ...record, source: 'real-api' };
+}
+
 export async function uploadAndAnalyzeInspection({
   file,
   filename,
@@ -142,9 +259,11 @@ export async function uploadAndAnalyzeInspection({
       ? `${cleanBase}/inspections/${encodeURIComponent(id)}`
       : `/api/inspections/${encodeURIComponent(id)}`;
 
-  const resolvedType: 'image/jpeg' | 'image/png' =
+  const resolvedType: AllowedContentType =
     contentType ??
-    (file.type === 'image/jpeg' || filename.toLowerCase().endsWith('.jpg') || filename.toLowerCase().endsWith('.jpeg')
+    (file.type === 'image/jpeg' ||
+    filename.toLowerCase().endsWith('.jpg') ||
+    filename.toLowerCase().endsWith('.jpeg')
       ? 'image/jpeg'
       : 'image/png');
 
@@ -228,7 +347,7 @@ export async function uploadAndAnalyzeInspection({
     }
 
     const record = (await pollRes.json()) as RealInspectionResult;
-    if (record.status === 'COMPLETED') {
+    if (record.status === 'COMPLETED' || record.status === 'REVIEW_REQUIRED') {
       return { ...record, source: 'real-api' };
     }
     if (record.status === 'FAILED') {
@@ -250,6 +369,7 @@ export async function fetchInspections({
   accessToken,
   infrastructureType,
   dataSource,
+  ingestionSource,
   status,
   search,
   fetchFn = fetch,
@@ -258,6 +378,7 @@ export async function fetchInspections({
   accessToken?: string;
   infrastructureType?: string;
   dataSource?: string;
+  ingestionSource?: string;
   status?: string;
   search?: string;
   fetchFn?: typeof fetch;
@@ -270,6 +391,9 @@ export async function fetchInspections({
   }
   if (dataSource && dataSource !== 'all') {
     params.set('dataSource', dataSource);
+  }
+  if (ingestionSource && ingestionSource !== 'all') {
+    params.set('ingestion_source', ingestionSource);
   }
   if (status && status !== 'all') {
     params.set('status', status);
@@ -323,6 +447,149 @@ export async function fetchInspectionById({
   }
   const item = (await res.json()) as RealInspectionResult;
   return { ...item, source: 'real-api' };
+}
+
+export async function simulateEdgeDropFrame({
+  apiBase,
+  accessToken,
+  assetId = 'DAM-SPILLWAY-01',
+  sample,
+  waterDepthM = 3.2,
+  fetchFn = fetch,
+}: {
+  apiBase: string;
+  accessToken?: string;
+  assetId?: string;
+  sample?: string;
+  waterDepthM?: number;
+  fetchFn?: typeof fetch;
+}): Promise<RealInspectionResult> {
+  const cleanBase = apiBase.replace(/\/$/, '');
+  const endpoint = cleanBase
+    ? `${cleanBase}/api/dev-watch/simulate-frame`
+    : '/api/dev-watch/simulate-frame';
+  const res = await fetchFn(endpoint, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      ...buildAuthHeaders(accessToken),
+    },
+    body: JSON.stringify({
+      asset_id: assetId,
+      sample,
+      water_depth_m: waterDepthM,
+    }),
+  });
+  if (!res.ok) {
+    throw new Error(await parseJsonError(res, 'Failed to simulate edge drop frame'));
+  }
+  const rec = (await res.json()) as RealInspectionResult;
+  return { ...rec, source: 'real-api' };
+}
+
+export async function compareInspections({
+  apiBase,
+  accessToken,
+  baselineId,
+  followupId,
+  elapsedDays,
+  fetchFn = fetch,
+}: {
+  apiBase: string;
+  accessToken?: string;
+  baselineId: string;
+  followupId: string;
+  elapsedDays?: number;
+  fetchFn?: typeof fetch;
+}): Promise<ComparisonResult> {
+  const cleanBase = apiBase.replace(/\/$/, '');
+  const endpoint = cleanBase
+    ? `${cleanBase}/api/inspections/compare`
+    : '/api/inspections/compare';
+  const res = await fetchFn(endpoint, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      ...buildAuthHeaders(accessToken),
+    },
+    body: JSON.stringify({
+      baseline_id: baselineId,
+      followup_id: followupId,
+      elapsed_days: elapsedDays,
+    }),
+  });
+  if (!res.ok) {
+    throw new Error(await parseJsonError(res, 'Comparison failed'));
+  }
+  return (await res.json()) as ComparisonResult;
+}
+
+export async function fetchLatestTelemetry({
+  apiBase,
+  accessToken,
+  fetchFn = fetch,
+}: {
+  apiBase: string;
+  accessToken?: string;
+  fetchFn?: typeof fetch;
+}): Promise<{ latest: TelemetryPacket | null; packets: TelemetryPacket[] }> {
+  const cleanBase = apiBase.replace(/\/$/, '');
+  const endpoint = cleanBase
+    ? `${cleanBase}/api/telemetry/latest`
+    : '/api/telemetry/latest';
+  const res = await fetchFn(endpoint, {
+    headers: {
+      Accept: 'application/json',
+      ...buildAuthHeaders(accessToken),
+    },
+  });
+  if (!res.ok) {
+    throw new Error(await parseJsonError(res, 'Failed to fetch latest telemetry'));
+  }
+  return (await res.json()) as { latest: TelemetryPacket | null; packets: TelemetryPacket[] };
+}
+
+export async function ingestTelemetryPacket({
+  apiBase,
+  accessToken,
+  packet,
+  fetchFn = fetch,
+}: {
+  apiBase: string;
+  accessToken?: string;
+  packet: {
+    asset_id: string;
+    depth_m: number;
+    pressure_kpa?: number;
+    acoustic_hiss_pct: number;
+    battery_voltage_v?: number;
+    thruster_port_pct?: number;
+    thruster_stbd_pct?: number;
+    thruster_vert_pct?: number;
+    tether_ok?: boolean;
+    source?: 'esp32_tether' | 'test_packet' | 'cli_stream';
+  };
+  fetchFn?: typeof fetch;
+}): Promise<TelemetryPacket> {
+  const cleanBase = apiBase.replace(/\/$/, '');
+  const endpoint = cleanBase
+    ? `${cleanBase}/api/telemetry/ingest`
+    : '/api/telemetry/ingest';
+  const res = await fetchFn(endpoint, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      ...buildAuthHeaders(accessToken),
+    },
+    body: JSON.stringify(packet),
+  });
+  if (!res.ok) {
+    throw new Error(await parseJsonError(res, 'Telemetry ingest failed'));
+  }
+  return (await res.json()) as TelemetryPacket;
 }
 
 /**

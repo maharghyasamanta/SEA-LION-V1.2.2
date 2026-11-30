@@ -48,12 +48,64 @@ interface MaterialMeta {
   zone: DryWetZone;
 }
 
+export const SELECTED_PART_COLOR = '#b91c1c';
+export const SELECTED_PART_EMISSIVE = '#dc2626';
+export const SELECTED_PART_COLOR_BLEND = 0.9;
+export const SELECTED_PART_EMISSIVE_INTENSITY = 0.45;
+
 const _tmpColor = new THREE.Color();
 const _wetFreeTint = new THREE.Color('#0ea5e9');
 const _wetSealedTint = new THREE.Color('#14b8a6');
 const _dryTopsideTint = new THREE.Color('#f59e0b');
 const _hoverEmissive = new THREE.Color('#38bdf8');
-const _selectEmissive = new THREE.Color('#22d3ee');
+const _selectColor = new THREE.Color(SELECTED_PART_COLOR);
+const _selectEmissive = new THREE.Color(SELECTED_PART_EMISSIVE);
+
+export function applyMaterialVisualState(
+  mat: THREE.MeshStandardMaterial,
+  meta: {
+    baseColor: THREE.Color;
+    baseEmissive: THREE.Color;
+    baseEmissiveIntensity: number;
+    zone: DryWetZone;
+  },
+  opts: { isSelected: boolean; isHovered: boolean; dryWetMode: boolean },
+): void {
+  const { isSelected, isHovered, dryWetMode } = opts;
+  if (dryWetMode) {
+    const tint =
+      meta.zone === 'dry-topside'
+        ? _dryTopsideTint
+        : meta.zone === 'wet-free-flooding'
+          ? _wetFreeTint
+          : _wetSealedTint;
+    _tmpColor.copy(meta.baseColor).lerp(tint, 0.38);
+    mat.color.copy(_tmpColor);
+  } else {
+    mat.color.copy(meta.baseColor);
+  }
+
+  if (isSelected) {
+    mat.color.lerp(_selectColor, SELECTED_PART_COLOR_BLEND);
+    mat.emissive.copy(_selectEmissive);
+    mat.emissiveIntensity = SELECTED_PART_EMISSIVE_INTENSITY;
+  } else if (isHovered) {
+    mat.emissive.copy(_hoverEmissive);
+    mat.emissiveIntensity = 0.24;
+  } else if (dryWetMode) {
+    const tint =
+      meta.zone === 'dry-topside'
+        ? _dryTopsideTint
+        : meta.zone === 'wet-free-flooding'
+          ? _wetFreeTint
+          : _wetSealedTint;
+    mat.emissive.copy(tint);
+    mat.emissiveIntensity = 0.08;
+  } else {
+    mat.emissive.copy(meta.baseEmissive);
+    mat.emissiveIntensity = meta.baseEmissiveIntensity;
+  }
+}
 
 function createLabelCanvasTexture(
   lines: string[],
@@ -946,39 +998,7 @@ export function buildRovThreeScene(opts: {
       for (const mat of part.materials) {
         const meta = materialMeta.get(mat);
         if (!meta) continue;
-
-        if (dryWetMode) {
-          const tint =
-            meta.zone === 'dry-topside'
-              ? _dryTopsideTint
-              : meta.zone === 'wet-free-flooding'
-                ? _wetFreeTint
-                : _wetSealedTint;
-          _tmpColor.copy(meta.baseColor).lerp(tint, 0.38);
-          mat.color.copy(_tmpColor);
-        } else {
-          mat.color.copy(meta.baseColor);
-        }
-
-        if (isSelected) {
-          mat.emissive.copy(_selectEmissive);
-          mat.emissiveIntensity = 0.38;
-        } else if (isHovered) {
-          mat.emissive.copy(_hoverEmissive);
-          mat.emissiveIntensity = 0.24;
-        } else if (dryWetMode) {
-          const tint =
-            meta.zone === 'dry-topside'
-              ? _dryTopsideTint
-              : meta.zone === 'wet-free-flooding'
-                ? _wetFreeTint
-                : _wetSealedTint;
-          mat.emissive.copy(tint);
-          mat.emissiveIntensity = 0.08;
-        } else {
-          mat.emissive.copy(meta.baseEmissive);
-          mat.emissiveIntensity = meta.baseEmissiveIntensity;
-        }
+        applyMaterialVisualState(mat, meta, { isSelected, isHovered, dryWetMode });
       }
     });
   };
