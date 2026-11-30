@@ -9,21 +9,25 @@ import {
   AlertTriangle,
   Box,
   CheckCircle2,
+  Compass,
   GitCompare,
   History as HistoryIcon,
+  Loader2,
   Moon,
+  OctagonAlert,
   PlaySquare,
   RefreshCw,
   ScanSearch,
   Sun,
 } from 'lucide-react';
 import { DEFAULT_THRESHOLDS, SeverityThresholds } from './lib/crackAnalysis';
-import { RealInspectionResult } from './lib/realApi';
+import { HealthResponse, HealthStatusKind, RealInspectionResult } from './lib/inspectionContract';
+import { fetchInspections, probeHealthStatus } from './lib/realApi';
 import { ChunkErrorBoundary } from './components/ChunkErrorBoundary';
+import { OverviewTab } from './components/OverviewTab';
 import { ShowcaseTab } from './components/ShowcaseTab';
 import {
   CompareTab,
-  HealthResponse,
   HistoryTab,
   InspectTab,
   TelemetryTab,
@@ -31,14 +35,22 @@ import {
 
 const Model3DTab = lazy(() => import('./components/Model3DTab'));
 
-type TabId = 'inspect' | 'history' | 'compare' | 'telemetry' | 'showcase' | 'model-3d';
+type TabId =
+  | 'overview'
+  | 'inspect'
+  | 'history'
+  | 'compare'
+  | 'telemetry'
+  | 'showcase'
+  | 'model-3d';
 
 const NAV_TABS: readonly {
   id: TabId;
   label: string;
   shortLabel: string;
-  Icon: typeof ScanSearch;
+  Icon: typeof Compass;
 }[] = [
+  { id: 'overview', label: 'Overview', shortLabel: 'Home', Icon: Compass },
   { id: 'inspect', label: 'Inspect', shortLabel: 'Inspect', Icon: ScanSearch },
   { id: 'history', label: 'History', shortLabel: 'History', Icon: HistoryIcon },
   { id: 'compare', label: 'Compare', shortLabel: 'Compare', Icon: GitCompare },
@@ -51,12 +63,12 @@ const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.repl
 const IS_LOCAL_MOCK = API_BASE.length === 0;
 
 function getInitialTab(): TabId {
-  if (typeof window === 'undefined') return 'showcase';
+  if (typeof window === 'undefined') return 'overview';
   const param = new URLSearchParams(window.location.search).get('tab');
   if (param && NAV_TABS.some((t) => t.id === param)) {
     return param as TabId;
   }
-  return 'showcase';
+  return 'overview';
 }
 
 export default function App() {
@@ -65,10 +77,15 @@ export default function App() {
   const [thresholds, setThresholds] = useState<SeverityThresholds>(DEFAULT_THRESHOLDS);
   const [chunkRetryKey, setChunkRetryKey] = useState(0);
 
-  // Strictly real API records only; Showcase and 3D Model simulations are never added here.
-  const [realInspections, setRealInspections] = useState<RealInspectionResult[]>([]);
+  // Kept strictly in React JS memory — never persisted to localStorage/sessionStorage
+  const [accessToken, setAccessToken] = useState('');
 
-  // Stage 1 /health check state
+  // Strictly real API / persisted backend records; Showcase and 3D simulations are never written here.
+  const [realInspections, setRealInspections] = useState<RealInspectionResult[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+
+  // Honest health check state
+  const [statusKind, setStatusKind] = useState<HealthStatusKind>('CONNECTING');
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [latencyMs, setLatencyMs] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
@@ -83,40 +100,45 @@ export default function App() {
     }
   }, [darkMode]);
 
+  const loadHistory = useCallback(async () => {
+    setHistoryLoading(true);
+    try {
+      const items = await fetchInspections({ apiBase: API_BASE, accessToken });
+      setRealInspections(items);
+    } catch {
+      // Keep existing state if protected API needs passcode or backend offline
+    } finally {
+      setHistoryLoading(false);
+    }
+  }, [accessToken]);
+
   const checkHealth = useCallback(async () => {
     setLoading(true);
-    setError(null);
-    const endpoint = IS_LOCAL_MOCK ? '/api/health' : `${API_BASE}/health`;
-    const started = performance.now();
-    try {
-      const response = await fetch(endpoint, { headers: { Accept: 'application/json' } });
-      const elapsed = Math.round(performance.now() - started);
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status} from ${endpoint}`);
-      }
-      const data: HealthResponse = await response.json();
-      setHealth(data);
-      setLatencyMs(elapsed);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to reach /health endpoint');
-      setHealth(null);
-      setLatencyMs(null);
-    } finally {
-      setLoading(false);
-    }
+    setStatusKind('CONNECTING');
+    const outcome = await probeHealthStatus({ apiBase: API_BASE });
+    setStatusKind(outcome.statusKind);
+    setHealth(outcome.health);
+    setLatencyMs(outcome.latencyMs);
+    setError(outcome.error);
+    setLoading(false);
   }, []);
 
   useEffect(() => {
     void checkHealth();
   }, [checkHealth]);
 
+  useEffect(() => {
+    void loadHistory();
+  }, [loadHistory]);
+
   const handleRealAnalysisComplete = useCallback((result: RealInspectionResult) => {
     if (result.source === 'real-api') {
-      setRealInspections((prev) => [result, ...prev]);
+      setRealInspections((prev) => [result, ...prev.filter((r) => r.id !== result.id)]);
     }
   }, []);
 
-  const endpointDisplay = IS_LOCAL_MOCK ? '/api/health (Local Dev Mock)' : `${API_BASE}/health`;
+  const endpointDisplay = IS_LOCAL_MOCK ? '/api/health (Local Sandbox)' : `${API_BASE}/health`;
+  const authConfigured = Boolean(health?.dependencies?.authConfigured);
 
   return (
     <div className="min-h-screen bg-white text-slate-950 dark:bg-[#070B12] dark:text-slate-50 transition-colors duration-150">
@@ -125,7 +147,7 @@ export default function App() {
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 sm:gap-8 px-4 py-2 sm:py-3 sm:px-6">
           <button
             type="button"
-            onClick={() => setActiveTab('showcase')}
+            onClick={() => setActiveTab('overview')}
             className="text-xl font-bold tracking-tight text-slate-950 dark:text-slate-50 whitespace-nowrap shrink-0 cursor-pointer"
           >
             Sea Lion
@@ -133,7 +155,7 @@ export default function App() {
 
           <nav
             aria-label="Primary"
-            className="hidden md:flex items-center gap-5 lg:gap-6 text-sm font-medium text-slate-700 dark:text-slate-300"
+            className="hidden md:flex items-center gap-4 lg:gap-6 text-sm font-medium text-slate-700 dark:text-slate-300"
           >
             {NAV_TABS.map((tab) => {
               const isActive = activeTab === tab.id;
@@ -169,10 +191,10 @@ export default function App() {
           </button>
         </div>
 
-        {/* Mobile Compact 6-Tab Icon + Short-Label Bar (<= 15% viewport height, 44px+ targets) */}
+        {/* Mobile Compact 7-Tab Icon + Short-Label Bar (44px+ targets) */}
         <nav
           aria-label="Mobile Navigation"
-          className="grid md:hidden grid-cols-6 gap-1 border-t border-slate-200 dark:border-slate-800 px-1.5 py-1.5"
+          className="grid md:hidden grid-cols-7 gap-0.5 border-t border-slate-200 dark:border-slate-800 px-1 py-1.5"
         >
           {NAV_TABS.map(({ id, label, shortLabel, Icon }) => {
             const isActive = activeTab === id;
@@ -183,7 +205,7 @@ export default function App() {
                 onClick={() => setActiveTab(id)}
                 aria-label={label}
                 aria-current={isActive ? 'page' : undefined}
-                className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 px-1 py-1 text-[11px] leading-tight rounded-md text-center whitespace-nowrap cursor-pointer border-b-2 transition-colors ${
+                className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 px-0.5 py-1 text-[10px] leading-tight rounded-md text-center whitespace-nowrap cursor-pointer border-b-2 transition-colors ${
                   isActive
                     ? 'border-sky-900 dark:border-cyan-200 bg-sky-700 text-white dark:bg-cyan-500 dark:text-slate-950 font-bold underline underline-offset-2'
                     : 'border-transparent text-slate-700 dark:text-slate-300 font-medium hover:bg-slate-100 dark:hover:bg-slate-800'
@@ -198,23 +220,46 @@ export default function App() {
       </header>
 
       <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8 space-y-6">
-        {/* Workspace Toolbar */}
+        {/* Workspace Toolbar with Honest Runtime Status Pill */}
         <section
           aria-label="Console environment and display controls"
           className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-300 dark:border-slate-800 pb-4 print:hidden"
         >
           <div className="flex flex-wrap items-center gap-3 text-sm text-slate-700 dark:text-slate-300">
-            {IS_LOCAL_MOCK ? (
-              <span className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold text-amber-800 dark:text-amber-300 bg-amber-100 dark:bg-amber-950/60 border border-amber-400 dark:border-amber-700 px-2.5 py-1 rounded">
+            {statusKind === 'CONNECTING' ? (
+              <span
+                data-testid="env-status-badge"
+                className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-2.5 py-1 rounded"
+              >
+                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                <span>CONNECTING...</span>
+              </span>
+            ) : statusKind === 'LOCAL_DEMO' ? (
+              <span
+                data-testid="env-status-badge"
+                className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold text-amber-800 dark:text-amber-300 bg-amber-100 dark:bg-amber-950/60 border border-amber-400 dark:border-amber-700 px-2.5 py-1 rounded"
+              >
                 <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>SAMPLE (Local Dev Mock)</span>
+                <span>LOCAL DEMO</span>
+              </span>
+            ) : statusKind === 'AWS_LIVE' ? (
+              <span
+                data-testid="env-status-badge"
+                className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold text-emerald-900 dark:text-emerald-300 bg-emerald-100 dark:bg-emerald-950/60 border border-emerald-400 dark:border-emerald-700 px-2.5 py-1 rounded"
+              >
+                <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>AWS LIVE ({health?.region ?? 'ap-south-1'})</span>
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold text-emerald-900 dark:text-emerald-300 bg-emerald-100 dark:bg-emerald-950/60 border border-emerald-400 dark:border-emerald-700 px-2.5 py-1 rounded">
-                <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>AWS Live (ap-south-1)</span>
+              <span
+                data-testid="env-status-badge"
+                className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold text-rose-900 dark:text-rose-200 bg-rose-100 dark:bg-rose-950/60 border border-rose-400 dark:border-rose-700 px-2.5 py-1 rounded"
+              >
+                <OctagonAlert className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{statusKind === 'AWS_UNAVAILABLE' ? 'AWS UNAVAILABLE' : 'API ERROR'}</span>
               </span>
             )}
+
             <span aria-hidden="true" className="hidden sm:inline text-slate-400 dark:text-slate-600">
               ·
             </span>
@@ -246,10 +291,18 @@ export default function App() {
         </section>
 
         {/* Active Tab Workspace */}
+        {activeTab === 'overview' && (
+          <OverviewTab
+            onNavigate={(tab) => setActiveTab(tab)}
+            recordCount={realInspections.length}
+          />
+        )}
+
         {activeTab === 'showcase' && (
           <ShowcaseTab
             thresholds={thresholds}
             apiBase={API_BASE}
+            accessToken={accessToken}
             onRealAnalysisComplete={handleRealAnalysisComplete}
           />
         )}
@@ -284,12 +337,22 @@ export default function App() {
             thresholds={thresholds}
             onThresholdsChange={setThresholds}
             apiBase={API_BASE}
+            accessToken={accessToken}
+            onAccessTokenChange={setAccessToken}
+            authConfigured={authConfigured}
             onRealAnalysisComplete={handleRealAnalysisComplete}
           />
         )}
 
         {activeTab === 'history' && (
-          <HistoryTab records={realInspections} thresholds={thresholds} />
+          <HistoryTab
+            records={realInspections}
+            thresholds={thresholds}
+            apiBase={API_BASE}
+            accessToken={accessToken}
+            onRefresh={() => void loadHistory()}
+            loading={historyLoading}
+          />
         )}
 
         {activeTab === 'compare' && <CompareTab records={realInspections} />}
@@ -297,6 +360,7 @@ export default function App() {
         {activeTab === 'telemetry' && (
           <TelemetryTab
             health={health}
+            statusKind={statusKind}
             latencyMs={latencyMs}
             loading={loading}
             error={error}

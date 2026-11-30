@@ -597,8 +597,8 @@ export function DamSceneSvg({
           </text>
         </g>
 
-        {/* 4. INTERACTIVE: Camera View-Cone + Acrylic Dome */}
-        <g {...partInteractiveProps('camera', 'Underwater Camera and View-Cone')}>
+        {/* 4. INTERACTIVE: Camera View-Cone + Epoxy-Sealed USB Endoscope */}
+        <g {...partInteractiveProps('camera', 'Epoxy-Sealed USB Endoscope Camera and View-Cone')}>
           <polygon
             points={`${noseX},${rovY} ${WALL_FACE_X},${rovY - coneHalfHeight} ${WALL_FACE_X},${rovY + coneHalfHeight}`}
             fill="url(#viewConeGrad)"
@@ -606,19 +606,21 @@ export function DamSceneSvg({
             strokeWidth={isHighlighted('camera') ? '2.2' : '1'}
             strokeDasharray={isHighlighted('camera') ? '6 3' : undefined}
           />
-          {/* Camera acrylic dome lens */}
-          <path
-            d={`M ${rovX + 26} ${rovY - 9} A 10 10 0 0 1 ${rovX + 26} ${rovY + 9} Z`}
-            fill="#0EA5E9"
-            fillOpacity="0.9"
-            stroke="#E0F2FE"
-            strokeWidth="1.5"
+          {/* Front bracket-mounted epoxy-sealed USB endoscope cylinder (no acrylic dome) */}
+          <rect
+            x={rovX + 20}
+            y={rovY - 5.5}
+            width="14"
+            height="11"
+            rx="2.5"
+            className="fill-slate-800 stroke-cyan-300"
+            strokeWidth="1.4"
           />
-          <circle cx={rovX + 29} cy={rovY} r="3" fill="#0F172A" />
-          {/* Highlight ring around camera dome */}
+          <circle cx={rovX + 33} cy={rovY} r="3" fill="#0EA5E9" stroke="#E0F2FE" strokeWidth="1" />
+          {/* Highlight ring around endoscope camera */}
           {isHighlighted('camera') && (
             <circle
-              cx={rovX + 29}
+              cx={rovX + 28}
               cy={rovY}
               r="18"
               fill="none"
@@ -627,12 +629,11 @@ export function DamSceneSvg({
               strokeDasharray="4 3"
             />
           )}
-          {/* Generous hit target over camera dome */}
-          <circle cx={rovX + 30} cy={rovY} r="18" fill="transparent" />
+          {/* Generous hit target over endoscope camera */}
+          <circle cx={rovX + 28} cy={rovY} r="18" fill="transparent" />
         </g>
 
-        {/* 5. INTERACTIVE: Twin 50 mm Lasers (visual beams + pod + wall 50 mm target) */}
-        {/* Beams stay pointer-events-none so they don't split the camera view-cone hitbox */}
+        {/* 5. INTERACTIVE: Twin 50 mm Lasers (visual beams + pen-barrel pod + wall 50 mm target) */}
         <g className="pointer-events-none">
           <line
             x1={noseX - 6}
@@ -656,7 +657,7 @@ export function DamSceneSvg({
           />
         </g>
 
-        {/* ROV Top Laser Pod (also clickable/hoverable for lasers without blocking view-cone or pressure pod) */}
+        {/* ROV Top Pen-Barrel Laser Pod (epoxy-sealed plastic barrels) */}
         <g
           className="cursor-pointer"
           onMouseEnter={() => onHoverPart('lasers')}
@@ -666,7 +667,7 @@ export function DamSceneSvg({
             onSelectPart(pinnedPartId === 'lasers' ? null : 'lasers');
           }}
         >
-          <rect x={rovX + 8} y={rovY - 30} width="24" height="18" rx="4" fill="transparent" />
+          <rect x={rovX + 6} y={rovY - 30} width="26" height="18" rx="4" fill="transparent" />
           {isHighlighted('lasers') && (
             <rect
               x={rovX + 4}
@@ -685,7 +686,7 @@ export function DamSceneSvg({
             width="18"
             height="7"
             rx="2"
-            className="fill-slate-800 stroke-slate-600"
+            className="fill-slate-700 stroke-slate-400"
             strokeWidth="1"
           />
           <circle cx={rovX + 24} cy={rovY - 16.5} r="2.2" fill="#4ADE80" />
@@ -726,34 +727,43 @@ export function DamSceneSvg({
           </text>
         </g>
 
-        {/* Sea Lion ROV Craft Body + Interactive Sensors & 3 Thrusters */}
+        {/* Sea Lion ROV Craft Body: Free-Flooding Open 1/2-inch PVC Frame + Sensors + 3 Thrusters */}
         <g transform={`translate(${rovX}, ${rovY})`}>
-          {/* Lower Skid Frame */}
-          <path
-            d="M -28 16 L 26 16 M -20 11 L -20 16 M 18 11 L 18 16"
-            className="stroke-slate-700 dark:stroke-slate-300"
-            strokeWidth="3"
-            strokeLinecap="round"
+          {/* Open Free-Flooding 1/2-inch PVC Pipe Skeleton (top rail, lower runner, vertical struts, open interior) */}
+          <rect
+            x="-30"
+            y="-13"
+            width="52"
+            height="5"
+            rx="2"
+            fill="#E2E8F0"
+            stroke="#475569"
+            strokeWidth="1.2"
           />
-
-          {/* Main Syntactic Foam Buoyancy Hull */}
           <rect
             x="-32"
-            y="-14"
-            width="58"
-            height="24"
-            rx="7"
-            fill="#F59E0B"
-            stroke="#92400E"
-            strokeWidth="1.8"
+            y="10"
+            width="56"
+            height="5"
+            rx="2"
+            fill="#E2E8F0"
+            stroke="#475569"
+            strokeWidth="1.2"
           />
+          {/* Front & Aft Vertical PVC Struts + T-Joints */}
+          <rect x="-26" y="-14" width="5" height="29" rx="1.5" fill="#CBD5E1" stroke="#475569" strokeWidth="1.1" />
+          <rect x="15" y="-14" width="5" height="29" rx="1.5" fill="#CBD5E1" stroke="#475569" strokeWidth="1.1" />
+          {/* Free-flooding PVC drain holes visible along bottom runner */}
+          <circle cx="-14" cy="12.5" r="1.4" fill="#0F172A" />
+          <circle cx="0" cy="12.5" r="1.4" fill="#0F172A" />
+          <circle cx="11" cy="12.5" r="1.4" fill="#0F172A" />
 
-          {/* Hull Label */}
-          <text x="-3" y="2" textAnchor="middle" fontSize="10" fontWeight="700" fill="#0F172A">
-            SEA LION
+          {/* Small subtle frame nameplate */}
+          <text x="-4" y="-17" textAnchor="middle" fontSize="8.5" fontFamily="JetBrains Mono, monospace" fontWeight="700" className="fill-slate-900 dark:fill-slate-100">
+            SEA LION PVC
           </text>
 
-          {/* Animated thrust exhaust bubbles kept outside thrusters hitbox so bounds stay stable */}
+          {/* Animated thrust exhaust bubbles kept outside thrusters hitbox */}
           {isMoving && !prefersReducedMotion && (
             <g opacity="0.65" className="pointer-events-none">
               <circle cx="-46" cy="-4" r="3" fill="#BAE6FD">
@@ -767,44 +777,43 @@ export function DamSceneSvg({
             </g>
           )}
 
-          {/* 6. INTERACTIVE: 3 Thrusters (Aft Surge + Fore Vertical Heave + Aft Vertical Heave) */}
-          <g {...partInteractiveProps('thrusters', 'Three Propulsion Thrusters')}>
-            {/* T1: Aft Surge Thruster */}
+          {/* 6. INTERACTIVE: 3 Thrusters (2 Horizontal Port/Starboard + 1 Centerline Vertical Dive) */}
+          <g {...partInteractiveProps('thrusters', 'Three Propulsion Thrusters (2 Horizontal, 1 Vertical)')}>
+            {/* T1 + T2: Port & Starboard Horizontal Pump Thrusters (flanking aft frame) */}
             <rect
               x="-42"
-              y="-9"
-              width="10"
-              height="16"
+              y="-10"
+              width="12"
+              height="8"
               rx="2"
-              className="fill-slate-800 stroke-slate-400"
-              strokeWidth="1.2"
+              className="fill-sky-800 dark:fill-cyan-600 stroke-slate-950"
+              strokeWidth="1.1"
             />
-            {/* T2: Fore Vertical Heave Thruster */}
             <rect
-              x="2"
-              y="-10"
+              x="-42"
+              y="2"
               width="12"
-              height="5"
-              rx="1.5"
-              className="fill-slate-900 stroke-slate-300"
-              strokeWidth="1"
+              height="8"
+              rx="2"
+              className="fill-sky-800 dark:fill-cyan-600 stroke-slate-950"
+              strokeWidth="1.1"
             />
-            {/* T3: Aft Vertical Heave Thruster */}
+            {/* T3: Centerline Vertical Dive Pump Thruster */}
             <rect
-              x="-24"
-              y="-10"
+              x="-10"
+              y="-6"
               width="12"
-              height="5"
-              rx="1.5"
-              className="fill-slate-900 stroke-slate-300"
-              strokeWidth="1"
+              height="13"
+              rx="2"
+              className="fill-slate-800 stroke-cyan-300"
+              strokeWidth="1.1"
             />
             {isHighlighted('thrusters') && (
               <rect
                 x="-46"
                 y="-13"
-                width="64"
-                height="24"
+                width="54"
+                height="26"
                 rx="6"
                 fill="none"
                 stroke="#22D3EE"
@@ -812,15 +821,14 @@ export function DamSceneSvg({
                 strokeDasharray="4 3"
               />
             )}
-            {/* Non-overlapping hit target across aft & vertical thrusters (y: -11..13) */}
-            <rect x="-48" y="-11" width="66" height="24" rx="6" fill="transparent" />
+            <rect x="-48" y="-12" width="58" height="26" rx="6" fill="transparent" />
           </g>
 
-          {/* 7. INTERACTIVE: Pressure / Depth Sensor (top-aft cylinder pod, y: -36..-12) */}
+          {/* 7. INTERACTIVE: Pressure / Depth Sensor (top-aft PVC rail) */}
           <g {...partInteractiveProps('pressure', 'Pressure and Depth Sensor')}>
             <rect
-              x="-16"
-              y="-21"
+              x="-18"
+              y="-20"
               width="12"
               height="7"
               rx="2"
@@ -829,8 +837,8 @@ export function DamSceneSvg({
             />
             {isHighlighted('pressure') && (
               <circle
-                cx="-10"
-                cy="-17.5"
+                cx="-12"
+                cy="-16.5"
                 r="14"
                 fill="none"
                 stroke="#22D3EE"
@@ -838,10 +846,10 @@ export function DamSceneSvg({
                 strokeDasharray="4 3"
               />
             )}
-            <rect x="-30" y="-36" width="36" height="24" rx="5" fill="transparent" />
+            <rect x="-32" y="-34" width="34" height="22" rx="5" fill="transparent" />
           </g>
 
-          {/* 8. INTERACTIVE: Piezo Hydrophone (bottom skid sensor, y: 14..38) */}
+          {/* 8. INTERACTIVE: Piezo Hydrophone (bottom PVC skid sensor) */}
           <g {...partInteractiveProps('piezo', 'Piezo Hydrophone Sensor')}>
             <circle
               cx="8"

@@ -86,12 +86,13 @@ test('pressure sensor uses depth = (P - P0) / (997 * 9.81)', () => {
 
 test('thruster PWM responds to pilot horizontal and vertical inputs', () => {
   const idle = computeThrusterPwm({ vx: 0, vy: 0 }, false);
-  assert.equal(idle.aftSurgePct, 0);
+  assert.equal(idle.portHorizontalPct, 0);
+  assert.equal(idle.starboardHorizontalPct, 0);
 
   const diving = computeThrusterPwm({ vx: 1, vy: 1 }, true);
-  assert.ok(diving.aftSurgePct > 50);
-  assert.ok(diving.foreHeavePct > idle.foreHeavePct);
-  assert.ok(diving.aftHeavePct > idle.aftHeavePct);
+  assert.ok(diving.portHorizontalPct > 50);
+  assert.ok(diving.starboardHorizontalPct > 50);
+  assert.ok(diving.verticalDivePct > idle.verticalDivePct);
 });
 
 test('buildPartInspectionDetails produces expected live data, status, and AWS targets', () => {

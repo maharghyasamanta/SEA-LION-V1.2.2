@@ -278,38 +278,37 @@ export interface PilotInputVector {
 }
 
 export interface ThrusterPwmReadings {
-  aftSurgePct: number;
-  foreHeavePct: number;
-  aftHeavePct: number;
+  portHorizontalPct: number;
+  starboardHorizontalPct: number;
+  verticalDivePct: number;
 }
 
 /**
  * Computes simulated PWM % (0-100) per thruster based on pilot input vector.
- * Sea Lion uses 3 thrusters: 1 aft surge + 2 vertical heave thrusters.
+ * Canonical Sea Lion build: 2 horizontal (port/starboard) + 1 vertical dive pump thruster.
  */
 export function computeThrusterPwm(
   input: PilotInputVector,
   isActive: boolean,
 ): ThrusterPwmReadings {
-  const baseTrim = 12; // gentle neutral buoyancy / station-keeping trim %
+  const baseTrim = 12; // gentle vertical station-keeping trim %
   if (!isActive && input.vx === 0 && input.vy === 0) {
     return {
-      aftSurgePct: 0,
-      foreHeavePct: baseTrim,
-      aftHeavePct: baseTrim,
+      portHorizontalPct: 0,
+      starboardHorizontalPct: 0,
+      verticalDivePct: baseTrim,
     };
   }
 
   const surge = Math.min(95, Math.round(Math.abs(input.vx) * 76));
-  // Diving down pushes downward (higher positive heave PWM); surfacing reverses/unloads heave
-  const heaveDelta = input.vy > 0 ? 64 * input.vy : input.vy < 0 ? 48 * Math.abs(input.vy) : 0;
-  const foreHeave = Math.min(96, Math.round(baseTrim + heaveDelta));
-  const aftHeave = Math.min(96, Math.round(baseTrim + heaveDelta * 0.96));
+  const diveDelta = input.vy > 0 ? 64 * input.vy : input.vy < 0 ? 48 * Math.abs(input.vy) : 0;
+  const verticalDive = Math.min(96, Math.round(baseTrim + diveDelta));
 
   return {
-    aftSurgePct: surge,
-    foreHeavePct: foreHeave,
-    aftHeavePct: aftHeave,
+    portHorizontalPct: surge,
+    starboardHorizontalPct: surge,
+    verticalDivePct: verticalDive,
   };
 }
+
 

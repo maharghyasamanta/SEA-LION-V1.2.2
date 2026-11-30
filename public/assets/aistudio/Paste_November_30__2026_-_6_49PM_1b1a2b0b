@@ -1,0 +1,561 @@
+
+      ▄▀▀▄        Antigravity CLI 1.5.19
+     ▀▀▀▀▀▀       Gemini API key
+    ▀▀▀▀▀▀▀▀      Gemini 4 Hydrogen (XHigh)
+   ▄▀▀    ▀▀▄     ~/Documents/THE AI-COMPANY
+  ▄▀▀      ▀▀▄
+
+────────────────────────────────────────────────────────────
+> Begin a READ-ONLY takeover assessment of the SEA LION project:
+
+  C:\Users\Maharghya Samanta\Downloads\SEA-LION-main
+
+  Use only the existing 16-agent organization. Do not create, rename, duplicate, or
+  add agents. Do not modify any agent definitions, AGENTS.md, or project-safety.md.
+
+  Inspect the project structure, source code, documentation, dependencies,
+  configuration, tests, and current implementation.
+
+  Coordinate relevant existing specialists and directors using the established
+  collaboration protocol.
+
+  Prepare a report covering:
+
+  1. Project purpose and existing functionality.
+  2. Technology stack and architecture.
+  3. Completed, incomplete, broken, and unclear components.
+  4. Build and test status, with evidence.
+  5. Security, reliability, and technical risks.
+  6. Missing requirements and documentation.
+  7. Prioritized completion roadmap with milestones and dependencies.
+  8. Decisions and questions requiring Human Owner input.
+
+  STRICT RESTRICTIONS:
+  - Read-only inspection only.
+  - Do not edit, create, delete, or overwrite files.
+  - Do not install dependencies or run destructive commands.
+  - Do not begin implementation.
+  - Do not approve your own roadmap.
+
+  Return the findings and wait for my explicit approval before taking any
+  implementation action.
+
+○ Thought for 4m 18s (Discovering Relevant Data)
+● Explored 5 files (COMPANY-LIFECYCLE.md, AGENT-RESPONSIBILITIES.md, COLLABORATION...)
+● Listed tasks
+● Explored 236 files (project-safety.md, task-handoff.md, chief-ai-officer.md, +233)
+● Explored 1 file (LICENSE.md) (ctrl+o to expand)
+
+▸ Thought for 1m 43s, 12.1k tokens
+
+   SEA-LION Read-Only Takeover Assessment
+
+  │ Mode & Runtime Disclosure (Verified Facts Only)
+  │
+  │ • Strict Read-Only Compliance: No files were created, edited, deleted, or
+  │ overwritten in either THE AI-COMPANY or SEA-LION-main, no dependencies were
+  │ installed, and no implementation began.
+  │ • Collaboration & Tooling Constraint: In this runtime session, invoke_subagent,
+  │ shell execution (run_command), and directory-listing/search tools (list_dir,
+  │ find_by_name, grep_search) are not exposed (verified via manage_task(list)
+  │ showing zero running tasks/subagents). Consistent with AGENTS.md and
+  │ COLLABORATION-PROTOCOL.md, no subagent executions or command outputs were
+  │ fabricated. Instead, chief-ai-officer conducted a direct read-only inspection
+  │ across 40 tracked/discovered project files via read_file and structured the
+  │ review across the existing 16-agent departmental lenses (Engineering, Data &
+  │ Modeling, and Strategy, Domain & Governance).
+  │ • Unverified Scope: Because directory listing and shell execution were
+  │ unavailable and .git/index (4,846 bytes) is binary, exhaustive enumeration of
+  any
+  │ unreferenced files on disk and live execution of build/lint/test commands remain
+  │ UNVERIFIED.
+  ──────
+  Consolidated Report Summary
+
+  • Objective & Scope: Read-only takeover assessment of C:/Users/Maharghya
+  Samanta/Downloads/SEA-LION-main under COMPANY-LIFECYCLE.md and
+  AGENT-RESPONSIBILITIES.md.
+  • 16-Agent Lenses Applied (No New Agents Created; No Runtime Subagents Spawned):
+      • AI Engineering & Product Development (engineering-director, ai-architect,
+      ml-engineer, software-ux-engineer, mlops-engineer): Architecture, AWS SAM IaC,
+      Vite/React/Three.js SPA, API contracts, local dev mock, 5-state AI UX,
+      CI/build/packaging readiness.
+      • Data & Modeling (data-director, data-engineer, data-analyst, data-scientist,
+      ml-researcher): Sample image assets, sizing formulas, acoustic/depth physics,
+      OpenCV Stage 2 validity & validation gaps.
+      • Strategy, Domain & Governance (strategy-director, ai-product-manager,
+      program-manager, domain-expert, ai-governance): Stage 1 alignment, hardware
+      domain consistency, screening disclaimers, secret hygiene, privacy/security &
+      8 Human Approval Gates.
+  • Files Created / Modified / Deleted: None (read-only assessment).
+  • Overall Assessment: SEA-LION is a polished Stage 1 interactive frontend
+  simulator + Stage 1 AWS /health baseline (~90% Stage 1 ready, ~35% Stage 2 client-
+  side only, ~15% Stage 3 conceptual). Stage 2 (OpenCV image processing, S3 upload,
+  DynamoDB storage) and Stage 3 (ESP32 firmware, AWS IoT Core MQTT) are not
+  implemented in the repository.
+  ──────
+  1. Project Purpose and Existing Functionality
+
+  Sea Lion is a low-cost, shallow-water (~1 m depth) underwater structural crack
+  screening and ROV telemetry platform (stack_name = "sea-lion-hackathon" in
+  ~/Downloads/SEA-LION-main/samconfig.toml:4,
+  ~/Downloads/SEA-LION-main/index.html:6-7). Its core concept
+  (~/Downloads/SEA-LION-main/SEA-LION-AWS-Status-Report.pdf,
+  ~/Downloads/SEA-LION-main/src/lib/crackAnalysis.ts:96-271) pairs:
+
+  1. Twin parallel 50 mm calibration laser dots to compute scale = 50 /
+  dot_distance_px (mm/px) and crack width width_mm = crack_width_px * scale.
+  2. Surface-zeroed hydrostatic depth via depth = (P - P0) / (997 * 9.81) (P0 = 101.
+  325 kPa).
+  3. Piezo hydrophone acoustic seepage scoring (0–100) and severity classification
+  (Minor <= 0.3 mm, Moderate 0.3–1.0 mm, Critical > 1.0 mm).
+
+  Existing Implemented Functionality (6-Tab SPA + Local Mock + Stage 1 Health
+  Lambda)
+
+  • Showcase Tab (~/Downloads/SEA-LION-main/src/components/ShowcaseTab.tsx,
+  ~/Downloads/SEA-LION-main/src/components/DamSceneSvg.tsx,
+  ~/Downloads/SEA-LION-main/src/lib/guidedDemo.ts,
+  ~/Downloads/SEA-LION-main/src/lib/partInspector.ts,
+  ~/Downloads/SEA-LION-main/src/components/CameraInsetCard.tsx):
+      • Interactive 2D SVG "Demo Dam" cross-section (0.00 m surface to 1.00 m silt
+      bed) with 4 synthetic cracks (C-01 0.2 mm, C-02 0.6 mm, C-03 1.2 mm + leak, C-
+      04 1.8 mm growing from 1.4 mm).
+      • Manual Arrow/WASD keyboard & 44 px+ touch D-pad piloting, deterministic 90-
+      second guided demo, 11 inspectable SVG parts, zoomed camera inset, and a
+      trigger to test the real upload/poll API.
+      • Strong simulation honesty cues (SIMULATION — fictional dam, not real
+      measurements, SIMULATED badges, screening disclaimers).
+  • 3D Model Tab (~/Downloads/SEA-LION-main/src/components/Model3DTab.tsx,
+  ~/Downloads/SEA-LION-main/src/lib/rovThreeScene.ts,
+  ~/Downloads/SEA-LION-main/src/lib/rovModelSpec.ts,
+  ~/Downloads/SEA-LION-main/src/components/Model3DFallback.tsx):
+      • Lazy-loaded Three.js WebGL CAD model wrapped in
+      ~/Downloads/SEA-LION-main/src/components/ChunkErrorBoundary.tsx with software-
+      WebGL detection, context-loss recovery, and a static 2D SVG fallback.
+      • 5 camera presets (iso, front, side, top, shore), exploded view slider
+      (0–100%), Dry vs wet zone highlighting, Thruster test rotor spin + simulated
+      PWM readout, and 10 inspectable assemblies with planned ESP32 GPIO notes.
+  • Inspect, History, Compare & Telemetry Tabs
+  (~/Downloads/SEA-LION-main/src/components/WorkspaceTabs.tsx,
+  ~/Downloads/SEA-LION-main/src/App.tsx,
+  ~/Downloads/SEA-LION-main/src/lib/realApi.ts):
+      • Inspect: Submits one of 4 bundled /samples/*.png frames through POST
+      /upload-url → PUT signed URL → poll GET /inspections/{id}, plus shared live
+      Minor/Moderate threshold sliders.
+      • History & Compare: Strictly isolated from simulated data; backed only by
+      React in-memory realInspections state
+      (~/Downloads/SEA-LION-main/src/App.tsx:69).
+      • Telemetry: Pings /api/health (~/Downloads/SEA-LION-main/server.ts:13-23)
+      locally or ${VITE_API_BASE_URL}/health on AWS
+      (~/Downloads/SEA-LION-main/backend/health/app.py).
+
+  ──────
+  2. Technology Stack and Architecture
+
+   Layer                 │ Technologies & Versions      │ Key Files
+                         │ Declared                     │
+  ───────────────────────┼──────────────────────────────┼───────────────────────────
+   Frontend UI           │ React ^19.0.1, React DOM     │ ~/Downloads/SEA-LION-main
+                         │ ^19.0.1, TypeScript ^7.0.2,  │ /package.json,
+                         │ Vite ^8.3.0, Tailwind CSS v4 │ ~/Downloads/SEA-LION-main
+                         │ (@tailwindcss/vite ^4.3.3),  │ /vite.config.ts,
+                         │ Three.js ^0.187.0, lucide-   │ ~/Downloads/SEA-LION-main
+                         │ react ^0.546.0               │ /tsconfig.json,
+                         │                              │ ~/Downloads/SEA-LION-main
+                         │                              │ /src/index.css
+   Local Dev Server      │ Express ^4.21.2, Vite        │ ~/Downloads/SEA-LION-main
+                         │ middleware mode, tsx ^4.21.0 │ /server.ts
+                         │ (port 3000)                  │
+   Cloud IaC & API       │ AWS SAM (ap-south-1), HTTP   │ ~/Downloads/SEA-LION-main
+                         │ API v2 ($default, 10 req/s   │ /template.yaml,
+                         │ steady / 20 burst, wildcard  │ ~/Downloads/SEA-LION-main
+                         │ CORS), Python 3.12 Lambda    │ /samconfig.toml,
+                         │ (128 MB, 10s), Private S3    │ ~/Downloads/SEA-LION-main
+                         │ (AES256 + PublicAccessBlock) │ /backend/health/app.py
+                         │ + CloudFront SigV4 OAC       │
+                         │ (PriceClass_200, SPA 403/404 │
+                         │ → /index.html)               │
+   Sample Data           │ 4 synthetic underwater crack │ public/samples/
+                         │ PNGs (crack-c01-minor.png …  │
+                         │ crack-c04-critical.png)      │
+   Tests                 │ Node native node:test +      │ ~/Downloads/SEA-LION-main
+                         │ node:assert/strict (3 unit   │ /src/lib/crackAnalysis.te
+                         │ test files in src/lib/)      │ st.ts,
+                         │                              │ ~/Downloads/SEA-LION-main
+                         │                              │ /src/lib/realApi.test.ts,
+                         │                              │ ~/Downloads/SEA-LION-main
+                         │                              │ /src/lib/rovModelSpec.tes
+                         │                              │ t.ts
+   Unused / Residue Deps │ @google/genai ^2.4.0, motion │ ~/Downloads/SEA-LION-main
+                         │ ^12.23.24, dotenv ^17.2.3,   │ /package.json:13-33,
+                         │ esbuild ^0.25.0,             │ ~/Downloads/SEA-LION-main
+                         │ MAJOR_CAPABILITY_SERVER_SIDE │ /metadata.json:5,
+                         │ _GEMINI_API                  │ ~/Downloads/SEA-LION-main
+                         │                              │ /.env.example
+  ──────
+  3. Completed, Incomplete, Broken, and Unclear Components
+
+  Completed (Present in Repo; Runtime Execution UNVERIFIED)
+
+  • Full 6-tab frontend console (~/Downloads/SEA-LION-main/src/App.tsx), 2D dam
+  simulator + 90s guided demo, Three.js 3D hardware viewer + WebGL fallback +
+  accessibility (prefers-reduced-motion, keyboard navigation, 44 px+ targets).
+  • Stage 1 AWS SAM IaC (~/Downloads/SEA-LION-main/template.yaml), Python 3.12
+  /health Lambda (~/Downloads/SEA-LION-main/backend/health/app.py), local dev
+  /api/health + 501 stub server (~/Downloads/SEA-LION-main/server.ts), and client
+  Stage 2 polling client (~/Downloads/SEA-LION-main/src/lib/realApi.ts).
+  • Architecture & status report PDF
+  (~/Downloads/SEA-LION-main/SEA-LION-AWS-Status-Report.pdf).
+
+  Incomplete (Architected or UI-Stubbed Only)
+
+  1. Stage 2 Backend & OpenCV Pipeline: No POST /upload-url Lambda, no raw S3 upload
+  bucket, no OpenCV Lambda (laser dot detection + centerline distance transform), no
+  DynamoDB table, and no GET /inspections/{id} or GET /inspections routes in
+  ~/Downloads/SEA-LION-main/template.yaml or backend/.
+  2. Real User Image Upload & Persistent History:
+  ~/Downloads/SEA-LION-main/src/components/WorkspaceTabs.tsx:86-105 restricts
+  InspectTab to the 4 hardcoded /samples/ files (no file picker/drag-drop).
+  ~/Downloads/SEA-LION-main/src/App.tsx:69 keeps realInspections strictly in
+  volatile browser state.
+  3. Compare Tab Analytics
+  (~/Downloads/SEA-LION-main/src/components/WorkspaceTabs.tsx:310-351): Shows only
+  oldest vs. latest width without crack/site ID matching, progression delta (mm),
+  percentage change, or timestamps.
+  4. Stage 3 Hardware Firmware & AWS IoT Core: No ESP32 firmware, no shore laptop
+  serial/USB camera bridge, and no AWS IoT Core MQTT topic/certificate config
+  (sealion/demo-dam/telemetry).
+
+  Broken / Defective Code & Configuration Issues
+
+  1. Uninstalled Dependencies & Missing Lockfile: package-lock.json does not exist;
+  node_modules/ exists as a directory, but node_modules/.package-lock.json, .bin,
+  typescript, vite, react, three, and @google/genai are absent. Nothing can compile
+  or run locally as downloaded.
+  2. Missing/Broken package.json Scripts
+  (~/Downloads/SEA-LION-main/package.json:6-12):
+      • No "test" script despite 3 .test.ts files.
+      • "clean": "rm -rf dist server.js" fails in standard Windows shells
+      (cmd/PowerShell unless bash is used) and references a non-existent server.js.
+  3. Test Runner Extensionless Import Friction:
+  ~/Downloads/SEA-LION-main/src/lib/crackAnalysis.test.ts:16-18,
+  ~/Downloads/SEA-LION-main/src/lib/realApi.test.ts:3, and
+  ~/Downloads/SEA-LION-main/src/lib/rovModelSpec.test.ts:11 use extensionless .ts
+  imports ('./crackAnalysis'), which fail native node --test ESM resolution unless
+  executed via tsx --test.
+  4. 2D Showcase vs. 3D Hardware Specification Contradiction:
+      • 2D Showcase
+      (~/Downloads/SEA-LION-main/src/components/DamSceneSvg.tsx:600-801,
+      ~/Downloads/SEA-LION-main/src/lib/crackAnalysis.ts:288-313): Depicts a
+      syntactic foam buoyancy hull, camera acrylic dome lens, and 1 aft surge + 2
+      vertical heave thrusters.
+      • 3D Model (~/Downloads/SEA-LION-main/src/lib/rovModelSpec.ts:52-130,
+      ~/Downloads/SEA-LION-main/src/lib/rovModelSpec.test.ts:40-45,
+      ~/Downloads/SEA-LION-main/src/components/Model3DTab.tsx:832-852): Explicitly
+      bans "float collar" and "acrylic", modeling an open free-flooding PVC frame,
+      epoxy-sealed USB endoscope, and 2 horizontal (port/starboard) + 1 vertical
+      dive thruster.
+  5. Misleading Environment Badge in App.tsx
+  (~/Downloads/SEA-LION-main/src/App.tsx:212-217): When VITE_API_BASE_URL is non-
+  empty, the toolbar unconditionally displays a green AWS Live (ap-south-1) badge
+  even if /health is offline, errored, or pointed at another region/URL.
+  6. Hardcoded Error Heading in InspectTab
+  (~/Downloads/SEA-LION-main/src/components/WorkspaceTabs.tsx:126): Displays
+  "Analysis Endpoint Unreachable / Not Deployed" for any API error (even a future
+  4xx validation error, 429 throttle, or FAILED inspection status).
+  7. Dead Vite Asset-Copy Plugin (~/Downloads/SEA-LION-main/vite.config.ts:12-26):
+  copy-unbundled-src-assets looks for src/assets, which does not exist (images
+  reside in public/samples/).
+
+  Unclear / Unverified Components
+
+  • Unused Gemini Integration: ~/Downloads/SEA-LION-main/metadata.json:5,
+  ~/Downloads/SEA-LION-main/.env.example:2, and
+  ~/Downloads/SEA-LION-main/package.json:14 reference @google/genai / GEMINI_API_KEY,
+  yet zero source files import @google/genai or dotenv.
+  • Live AWS Deployment Status:
+  ~/Downloads/SEA-LION-main/SEA-LION-AWS-Status-Report.pdf (p. 3) states Stage 1 is
+  pending sam build && sam deploy; whether any stack currently exists in AWS ap-
+  south-1 is UNVERIFIED.
+  • Cutting-Edge Unverified Semver Specifiers: typescript: "^7.0.2", vite: "^8.3.0",
+  @vitejs/plugin-react: "^6.1.1", and dotenv: "^17.2.3" have no lockfile (package-
+  lock.json) and cannot be verified against npm registry or tsc without installation
+  (UNVERIFIED).
+  ──────
+  4. Build and Test Status, with Evidence
+
+   Check / Artifact    │ Status               │ Evidence
+  ─────────────────────┼──────────────────────┼─────────────────────────────────────
+   npm install /       │ NOT INSTALLED        │ package-lock.json returns file does
+   node_modules        │                      │ not exist; node_modules/.package-
+                       │                      │ lock.json, node_modules/.bin, and
+                       │                      │ node_modules/{typescript,vite,react
+                       │                      │ ,three,@google/genai}/package.json
+                       │                      │ all return file does not exist.
+   Production Build    │ UNVERIFIED (Not Run) │ dist/ directory returns file does
+   (npm run build)     │                      │ not exist; no shell tool available
+                       │                      │ to run vite build.
+   Typecheck (npm run  │ UNVERIFIED (Not Run) │ Defined as tsc --noEmit in
+   lint)               │                      │ ~/Downloads/SEA-LION-main/package.j
+                       │                      │ son:11; covers src/, server.ts,
+                       │                      │ vite.config.ts, and *.test.ts per
+                       │                      │ ~/Downloads/SEA-LION-main/tsconfig.
+                       │                      │ json:27.
+   Unit Tests          │ UNVERIFIED (Not Run) │ 16 total test(...) cases across 3
+   (src/lib/*.test.ts) │                      │ files
+                       │                      │ (~/Downloads/SEA-LION-main/src/lib/
+                       │                      │ crackAnalysis.test.ts,
+                       │                      │ ~/Downloads/SEA-LION-main/src/lib/r
+                       │                      │ ealApi.test.ts,
+                       │                      │ ~/Downloads/SEA-LION-main/src/lib/r
+                       │                      │ ovModelSpec.test.ts); no "test"
+                       │                      │ script in
+                       │                      │ ~/Downloads/SEA-LION-main/package.j
+                       │                      │ son.
+   UI / 3D / E2E /     │ MISSING              │ Zero tests exist for React
+   Backend Tests       │                      │ components, rovThreeScene.ts,
+                       │                      │ server.ts, backend/health/app.py,
+                       │                      │ or template.yaml; no CI workflows
+                       │                      │ (.github/) exist.
+   AWS SAM             │ UNVERIFIED (Pending) │ ~/Downloads/SEA-LION-main/SEA-LION-
+   Build/Deploy        │                      │ AWS-Status-Report.pdf p. 3 reports
+                       │                      │ sam build && sam deploy pending
+                       │                      │ user AWS credentials.
+  ──────
+  5. Security, Reliability, and Technical Risks
+
+   Category        │ Severity              │ Finding & Evidence
+  ─────────────────┼───────────────────────┼────────────────────────────────────────
+   Security / Auth │ High                  │ ~/Downloads/SEA-LION-main/template.yam
+                   │                       │ l:16-33 defines SeaLionHttpApi with
+                   │                       │ zero authentication/authorization and
+                   │                       │ AllowOrigins: ["*"]. Safe only for
+                   │                       │ Stage 1 /health; deploying Stage 2
+                   │                       │ POST /upload-url without auth exposes
+                   │                       │ S3/Lambda/DynamoDB to unauthenticated
+                   │                       │ abuse and billing spikes despite 10
+                   │                       │ req/s throttling.
+   Security /      │ High                  │ ~/Downloads/SEA-LION-main/src/lib/real
+   Upload          │                       │ Api.ts:79-83 sends client filename &
+                   │                       │ contentType for pre-signed PUT. Stage
+                   │                       │ 2 backend must enforce server-
+                   │                       │ generated UUID S3 keys, MIME
+                   │                       │ allowlists, strict Content-Length
+                   │                       │ caps, short URL TTL, and EXIF/GPS
+                   │                       │ metadata stripping before OpenCV
+                   │                       │ ingestion.
+   Security /      │ Low (Cleared on Disk) │ Commit 47e7fc2
+   Secrets         │                       │ (~/Downloads/SEA-LION-main/.git/logs/H
+                   │                       │ EAD:5) is titled docs: add SEA-LION
+                   │                       │ AWS architecture, status & API keys
+                   │                       │ PDF report, which may trigger secret-
+                   │                       │ audit flags. Inspection of
+                   │                       │ ~/Downloads/SEA-LION-main/SEA-LION-AWS
+                   │                       │ -Status-Report.pdf (p. 4) and
+                   │                       │ ~/Downloads/SEA-LION-main/.env.example
+                   │                       │ confirms zero secrets or credentials
+                   │                       │ are populated, and .env* is gitignored
+                   │                       │ (~/Downloads/SEA-LION-main/.gitignore:
+                   │                       │ 7-8).
+   Security /      │ Medium                │ CloudFront
+   Headers         │                       │ (~/Downloads/SEA-LION-main/template.ya
+                   │                       │ ml:75-110) lacks a
+                   │                       │ ResponseHeadersPolicy (CSP, HSTS, X-
+                   │                       │ Content-Type-Options, Referrer-
+                   │                       │ Policy).
+   Reliability /   │ High                  │ Absence of package-lock.json combined
+   Reproducibility │                       │ with broad/cutting-edge semver ranges
+                   │                       │ (vite@^8.3.0, typescript@^7.0.2) risks
+                   │                       │ breaking builds across environments.
+   Reliability /   │ Medium                │ ~/Downloads/SEA-LION-main/src/lib/real
+   Polling &       │                       │ Api.ts:54-55 caps polling at 12 × 1000
+   Persistence     │                       │ ms = 12 s—tight for an OpenCV Lambda
+                   │                       │ cold start—and realInspections is
+                   │                       │ purely in-memory
+                   │                       │ (~/Downloads/SEA-LION-main/src/App.tsx
+                   │                       │ :69).
+   Reliability /   │ Medium                │ ~/Downloads/SEA-LION-main/index.html:1
+   Field Offline   │                       │ 4-17 pulls fonts from
+                   │                       │ fonts.googleapis.com; field dam
+                   │                       │ deployments without internet will lose
+                   │                       │ typography/font metrics unless self-
+                   │                       │ hosted or system-fallback tolerant.
+   Data / CV       │ High                  │ All 4 PNGs in public/samples/ are
+   Validity        │                       │ synthetic sinusoidal cracks over a
+                   │                       │ repeating checkerboard grid (crack-
+                   │                       │ c01–c04). Real underwater concrete
+                   │                       │ introduces turbidity, glare,
+                   │                       │ biofouling, laser beam divergence, and
+                   │                       │ non-perpendicular camera tilt—all
+                   │                       │ uncalibrated and untested.
+   Hardware /      │ Medium                │ Planned ESP32 pinouts
+   Safety          │                       │ (~/Downloads/SEA-LION-main/src/lib/rov
+                   │                       │ ModelSpec.ts) lack power isolation,
+                   │                       │ fusing, and voltage-divider specs
+                   │                       │ between inductive pump thrusters, 5V
+                   │                       │ lasers, and 3.3V ADC1 piezo/pressure
+                   │                       │ inputs, plus conflicting thruster
+                   │                       │ layouts between 2D and 3D views.
+  ──────
+  6. Missing Requirements and Documentation
+
+  In Target Repository (SEA-LION-main)
+
+  • No README.md: Missing setup, prerequisites (Node/Python/AWS SAM CLI), test
+  commands, env var guide, architecture summary, and safety disclaimers.
+  • No Stage 2 API & Data Contract: Missing formal schemas for POST /upload-url, GET
+  /inspections/{id}, GET /inspections, S3 bucket naming/lifecycle, DynamoDB
+  PK/SK/GSI design, and error taxonomy (NO_LASER_DOTS, INVALID_IMAGE, PROCESSING,
+  FAILED).
+  • No Computer Vision Spec or Real Evaluation Dataset: Missing OpenCV dot-detection
+  & distance-transform specification, optical distortion/tilt bounds, and caliper-
+  verified underwater test photos.
+  • No Hardware/Electrical Schematic or Firmware Spec: Reconciled thruster
+  configuration, confirmed GPIO assignments, wet/dry power distribution, and laser
+  parallelism calibration SOP.
+
+  In THE AI-COMPANY Governance Workspace (company-workspace/)
+
+  • Missing Stage 1 company-workspace/templates/project-brief.md (sea-lion.md),
+  company-workspace/templates/milestone-plan.md (sea-lion-plan.md), Stage 2
+  architecture/interface/data specs, and Stage 4
+  company-workspace/templates/privacy-security-checklist.md &
+  company-workspace/templates/governance-review.md.
+  ──────
+  7. Prioritized Completion Roadmap (PROPOSED — Pending Human Owner Approval)
+
+  │ Aligned with COMPANY-LIFECYCLE.md Stages 1–5. Not self-approved.
+
+   Milestone     │ Stage        │ Priority │ Scope & Deliverables  │ Dependencies &
+                 │              │          │                       │ Gates
+  ───────────────┼──────────────┼──────────┼───────────────────────┼────────────────
+   M1 — Project  │ Stage 1 + QA │ P0       │ Author sea-lion.md    │ Human Owner
+   Intake &      │              │          │ brief & sea-lion-     │ approval of
+   Baseline      │              │          │ plan.md; resolve      │ Stage 1 scope
+   Stabilization │              │          │ unused Gemini         │ & local npm
+                 │              │          │ boilerplate decision; │ install.
+                 │              │          │ generate package-     │
+                 │              │          │ lock.json via local   │
+                 │              │          │ npm install; add      │
+                 │              │          │ cross-platform "test" │
+                 │              │          │ (tsx --test) &        │
+                 │              │          │ "clean" scripts;      │
+                 │              │          │ remove dead copy-     │
+                 │              │          │ unbundled-src-assets  │
+                 │              │          │ plugin; establish     │
+                 │              │          │ verified baseline     │
+                 │              │          │ (lint, build, 16 unit │
+                 │              │          │ tests, /api/health).  │
+   M2 —          │ Stage 2      │ P0       │ Lock sea-lion-        │ Depends on M1;
+   Architecture, │              │          │ architecture.md, sea- │ engineering-
+   Contracts &   │              │          │ lion-interfaces.md,   │ director &
+   CV Design     │              │          │ and sea-lion-data-    │ data-director
+                 │              │          │ contract.md (API +    │ Stage 2 sign-
+                 │              │          │ DynamoDB + S3 +       │ off; Gate 4 &
+                 │              │          │ optional MQTT);       │ 7 if auth/AWS
+                 │              │          │ reconcile 2D Showcase │ design locked.
+                 │              │          │ vs. 3D Model hardware │
+                 │              │          │ design; specify       │
+                 │              │          │ OpenCV dot-detection  │
+                 │              │          │ & error codes +       │
+                 │              │          │ benchmark plan (ml-   │
+                 │              │          │ researcher / data-    │
+                 │              │          │ scientist); complete  │
+                 │              │          │ privacy-security-     │
+                 │              │          │ checklist.md.         │
+   M3 — Stage 2  │ Stage 3      │ P1       │ Implement POST        │ Depends on M2
+   OpenCV        │              │          │ /upload-url (strict   │ locked
+   Backend &     │              │          │ UUID key, MIME/size   │ contracts;
+   Frontend      │              │          │ limits), S3 raw       │ parallel
+   Upgrade       │              │          │ ingest bucket (with   │ tracks split
+                 │              │          │ lifecycle             │ via isolated
+                 │              │          │ expiration), OpenCV   │ file ownership
+                 │              │          │ Python Lambda,        │ (ml-engineer,
+                 │              │          │ DynamoDB persistence, │ software-ux-
+                 │              │          │ GET /inspections/{id} │ engineer,
+                 │              │          │ + GET /inspections.   │ mlops-
+                 │              │          │ Upgrade frontend:     │ engineer).
+                 │              │          │ real file upload in   │
+                 │              │          │ InspectTab, honest    │
+                 │              │          │ /health status badge  │
+                 │              │          │ in App.tsx, backoff   │
+                 │              │          │ polling in            │
+                 │              │          │ realApi.ts, hydrated  │
+                 │              │          │ HistoryTab, and true  │
+                 │              │          │ delta comparison in   │
+                 │              │          │ CompareTab.           │
+   M4 — Stage    │ Stage 3–4    │ P1       │ Validate              │ Depends on
+   1/2 AWS       │              │          │ template.yaml (sam    │ M2/M3; Human
+   Deployment &  │              │          │ validate/sam build),  │ Approval Gates
+   Verification  │              │          │ add CloudFront        │ 1, 4, 7 +
+                 │              │          │ ResponseHeadersPolicy │ Stage 4 ai-
+                 │              │          │ + API                 │ governance
+                 │              │          │ auth/throttling,      │ PASS required
+                 │              │          │ deploy to ap-south-1  │ before any AWS
+                 │              │          │ (sam deploy), and run │ deployment.
+                 │              │          │ end-to-end smoke      │
+                 │              │          │ tests against live    │
+                 │              │          │ API.                  │
+   M5 — Stage 3  │ Stage 3      │ P2       │ Finalize ESP32 pinout │ Depends on
+   Physical ROV  │              │          │ + electrical          │ Human Owner
+   Firmware &    │              │          │ protection schematic, │ confirming
+   AWS IoT Core  │              │          │ build ESP32 firmware  │ physical
+   (Optional)    │              │          │ & shore laptop        │ hardware is in
+                 │              │          │ USB/MQTT bridge,      │ scope + M2
+                 │              │          │ configure AWS IoT     │ hardware
+                 │              │          │ Core X.509 auth, and  │ reconciliation
+                 │              │          │ wire live telemetry   │ + Gates 4, 7.
+                 │              │          │ stream into           │
+                 │              │          │ TelemetryTab.         │
+   M6 —          │ Stage 4–5    │ P0 (Pre- │ Non-implementing      │ Depends on
+   Independent   │              │ Release) │ independent test      │ M3/M4; Human
+   QA,           │              │          │ verification (test-   │ Owner final
+   Governance    │              │          │ report.md), ux-       │ sign-off.
+   Gate &        │              │          │ accessibility-        │
+   Handover      │              │          │ checklist.md, ops-    │
+                 │              │          │ runbook-checklist.md, │
+                 │              │          │ comprehensive         │
+                 │              │          │ README.md, mandatory  │
+                 │              │          │ Stage 4 governance-   │
+                 │              │          │ review.md (PASS), and │
+                 │              │          │ Stage 5 closure       │
+                 │              │          │ report.               │
+  ──────
+  8. Decisions and Questions Requiring Human Owner Input
+
+  1. Target Scope Priority (Stage 1 Brief): Do you want to proceed with (a) local
+  stabilization + Stage 2 OpenCV inspection pipeline on AWS, (b) local simulator/UI
+  polish only (zero cloud spend), or (c) full Stage 1 + Stage 2 + Stage 3 physical
+  ESP32/AWS IoT Core ROV integration?
+  2. Gemini API Integration (@google/genai / GEMINI_API_KEY): Should Gemini server-
+  side analysis/reporting be implemented (which triggers Gate 4 API spend and Gate 6
+  if inspection images/data are sent externally), or should the unused AI Studio
+  template references in ~/Downloads/SEA-LION-main/package.json:14,
+  ~/Downloads/SEA-LION-main/metadata.json:5, and
+  ~/Downloads/SEA-LION-main/.env.example:2 be removed?
+  3. Canonical Hardware Layout (2D vs. 3D Conflict): Which physical ROV design is
+  authoritative for future UI/firmware work: 3D Model (free-flooding PVC frame,
+  epoxy-sealed USB endoscope, 2 horizontal port/starboard + 1 vertical dive
+  thruster) or 2D Showcase (buoyancy hull, dome camera, 1 aft surge + 2 vertical
+  heave thrusters)?
+  4. AWS Deployment & API Access Security (Gates 1, 4, 7): Do you authorize AWS
+  provisioning in ap-south-1 (sea-lion-hackathon), and what authentication model
+  should protect Stage 2 endpoints (Cognito user auth, personal API token/key, or
+  IAM) before exposing POST /upload-url?
+  5. Real Underwater Validation Data & Retention Policy (Gates 6, 8): Do you have
+  real underwater crack photos with physical caliper ground-truth measurements to
+  evaluate OpenCV accuracy, and what retention/EXIF-stripping rules do you want for
+  uploaded structural imagery?
+  6. Next Immediate Authorization: Are you ready to approve creating Stage 1
+  governance records in THE AI-COMPANY/company-workspace/ (sea-lion.md, sea-lion-
+  plan.md) and running a local sandbox npm install + test/build verification in SEA-
+  LION-main (in an environment with shell/subagent tools enabled)?
+  ──────
+  Awaiting your explicit approval and answers to the questions above before creating
+  any records, installing dependencies, or beginning implementation.
+
+───────────────────────────────────────────────────────────────────────────────────────
+>
+───────────────────────────────────────────────────────────────────────────────────────
+? for shortcuts                   chief-ai-officer (Gemini 4 Hydrogen · xhigh)  /agents

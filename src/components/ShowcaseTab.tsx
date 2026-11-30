@@ -36,6 +36,7 @@ import { PartInspectorPanel } from './PartInspectorPanel';
 interface ShowcaseTabProps {
   thresholds: SeverityThresholds;
   apiBase: string;
+  accessToken?: string;
   onRealAnalysisComplete: (result: RealInspectionResult) => void;
 }
 
@@ -48,7 +49,7 @@ function formatTimer(seconds: number): string {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
-export function ShowcaseTab({ thresholds, apiBase, onRealAnalysisComplete }: ShowcaseTabProps) {
+export function ShowcaseTab({ thresholds, apiBase, accessToken, onRealAnalysisComplete }: ShowcaseTabProps) {
   const [rov, setRov] = useState<RovState>(INITIAL_ROV);
   const [isMoving, setIsMoving] = useState(false);
   const [pilotVector, setPilotVector] = useState<PilotInputVector>({ vx: 0, vy: 0 });
@@ -564,6 +565,7 @@ export function ShowcaseTab({ thresholds, apiBase, onRealAnalysisComplete }: Sho
             rovXM={rov.xM}
             thresholds={thresholds}
             apiBase={apiBase}
+            accessToken={accessToken}
             showRecommendation={demoFrame?.showRecommendation ?? false}
             showReinspectionDelta={demoFrame?.showReinspectionDelta ?? false}
             cracks={DEMO_DAM_CRACKS}

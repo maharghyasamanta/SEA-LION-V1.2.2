@@ -14,6 +14,7 @@ interface CameraInsetCardProps {
   rovXM: number;
   thresholds: SeverityThresholds;
   apiBase: string;
+  accessToken?: string;
   showRecommendation: boolean;
   showReinspectionDelta: boolean;
   cracks: readonly DamCrack[];
@@ -26,6 +27,7 @@ export function CameraInsetCard({
   rovXM,
   thresholds,
   apiBase,
+  accessToken,
   showRecommendation,
   showReinspectionDelta,
   cracks,
@@ -54,6 +56,7 @@ export function CameraInsetCard({
         sampleImagePath: crack.sampleImagePath,
         filename,
         apiBase,
+        accessToken,
         onProgress: (msg) => setProgressText(msg),
       });
       setRealResult(result);
@@ -315,7 +318,9 @@ export function CameraInsetCard({
             <div>
               <p className="font-semibold">Real API analysis complete ({realResult.id})</p>
               <p className="mt-0.5 font-mono">
-                Measured: {realResult.widthMm?.toFixed(2) ?? '—'} mm
+                {realResult.widthMm !== undefined
+                  ? `Measured: ${realResult.widthMm.toFixed(2)} mm`
+                  : `Screened: ${realResult.crackWidthPx?.toFixed(1) ?? '—'} px (uncalibrated)`}
               </p>
             </div>
           </div>

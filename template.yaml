@@ -1,8 +1,31 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
 Description: >
-  Sea Lion Stage 1 Hello-World Stack (ap-south-1, AWS Free Tier).
-  Deploys HTTP API (/health), Python 3.12 Lambda, and private S3 + CloudFront (OAC) static site.
+  Sea Lion Stage 2 Serverless Structural Screening Stack (ap-south-1, AWS Free Tier).
+  Deploys HTTP API + Lambda Authorizer, S3 Presigned POST upload pipeline,
+  Python 3.12 Pillow/NumPy CV Lambda, DynamoDB persistence, and CloudFront (OAC).
+
+Parameters:
+  UploadAccessSecret:
+    Type: String
+    NoEcho: true
+    MinLength: 12
+    Description: >
+      Shared inspector access passcode validated by the HTTP API Lambda Authorizer
+      (Authorization: Bearer <passcode>). Pass via --parameter-overrides or SAM prompt; never commit.
+  AllowedCorsOrigin:
+    Type: String
+    Default: "*"
+    Description: >
+      Allowed CORS origin for API Gateway and S3 Presigned POST uploads.
+      Set to the CloudFront HTTPS URL (https://<dist>.cloudfront.net) after initial deployment.
+  BudgetAlertEmail:
+    Type: String
+    Default: ""
+    Description: Optional email address for an AWS Free Tier $1 monthly cost alert.
+
+Conditions:
+  HasBudgetEmail: !Not [!Equals [!Ref BudgetAlertEmail, ""]]
 
 Globals:
   Function:
@@ -13,6 +36,70 @@ Globals:
     MemorySize: 128
 
 Resources:
+  InspectionsBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub "${AWS::StackName}-${AWS::AccountId}-${AWS::Region}-inspections"
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpireRawUploads30Days
+            Prefix: uploads/
+            Status: Enabled
+            ExpirationInDays: 30
+      CorsConfiguration:
+        CorsRules:
+          - AllowedOrigins:
+              - !Ref AllowedCorsOrigin
+            AllowedMethods:
+              - POST
+              - GET
+              - HEAD
+            AllowedHeaders:
+              - "*"
+            ExposedHeaders:
+              - ETag
+              - Location
+            MaxAge: 600
+
+  InspectionsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub "${AWS::StackName}-inspections"
+      BillingMode: PAY_PER_REQUEST
+      SSESpecification:
+        SSEEnabled: true
+      TimeToLiveSpecification:
+        AttributeName: expiresAt
+        Enabled: true
+      AttributeDefinitions:
+        - AttributeName: id
+          AttributeType: S
+        - AttributeName: gsiPk
+          AttributeType: S
+        - AttributeName: createdAt
+          AttributeType: S
+      KeySchema:
+        - AttributeName: id
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: ByAllCreatedAt
+          KeySchema:
+            - AttributeName: gsiPk
+              KeyType: HASH
+            - AttributeName: createdAt
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+
   SeaLionHttpApi:
     Type: AWS::Serverless::HttpApi
     Properties:
@@ -22,7 +109,7 @@ Resources:
         ThrottlingRateLimit: 10
       CorsConfiguration:
         AllowOrigins:
-          - "*"
+          - !Ref AllowedCorsOrigin
         AllowMethods:
           - GET
           - POST
@@ -31,6 +118,46 @@ Resources:
           - Content-Type
           - Authorization
         MaxAge: 600
+      Auth:
+        Authorizers:
+          PasscodeAuthorizer:
+            FunctionArn: !GetAtt AuthorizerFunction.Arn
+            FunctionInvokeRole: !GetAtt AuthorizerInvokeRole.Arn
+            AuthorizerPayloadFormatVersion: "2.0"
+            EnableSimpleResponses: true
+            Identity:
+              Headers:
+                - Authorization
+
+  AuthorizerFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub "${AWS::StackName}-authorizer"
+      CodeUri: backend/authorizer/
+      Handler: app.lambda_handler
+      Timeout: 5
+      Environment:
+        Variables:
+          UPLOAD_ACCESS_SECRET: !Ref UploadAccessSecret
+
+  AuthorizerInvokeRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: apigateway.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: InvokeAuthorizerLambda
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource: !GetAtt AuthorizerFunction.Arn
 
   HealthFunction:
     Type: AWS::Serverless::Function
@@ -40,7 +167,10 @@ Resources:
       Handler: app.lambda_handler
       Environment:
         Variables:
-          APP_STAGE: stage-1-hello-world
+          APP_STAGE: stage-2-screening
+          INSPECTIONS_BUCKET: !Ref InspectionsBucket
+          INSPECTIONS_TABLE: !Ref InspectionsTable
+          AUTH_CONFIGURED: "true"
       Events:
         HealthGet:
           Type: HttpApi
@@ -48,6 +178,116 @@ Resources:
             ApiId: !Ref SeaLionHttpApi
             Path: /health
             Method: GET
+
+  UploadUrlFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub "${AWS::StackName}-upload-url"
+      CodeUri: backend/upload_url/
+      Handler: app.lambda_handler
+      Environment:
+        Variables:
+          INSPECTIONS_BUCKET: !Ref InspectionsBucket
+          INSPECTIONS_TABLE: !Ref InspectionsTable
+      Policies:
+        - DynamoDBWritePolicy:
+            TableName: !Ref InspectionsTable
+        - Statement:
+            - Effect: Allow
+              Action:
+                - s3:PutObject
+              Resource: !Sub "${InspectionsBucket.Arn}/uploads/*"
+      Events:
+        UploadUrlPost:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref SeaLionHttpApi
+            Path: /upload-url
+            Method: POST
+            Auth:
+              Authorizer: PasscodeAuthorizer
+
+  ProcessInspectionFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub "${AWS::StackName}-process-inspection"
+      CodeUri: backend/process_inspection/
+      Handler: app.lambda_handler
+      MemorySize: 512
+      Timeout: 30
+      Environment:
+        Variables:
+          INSPECTIONS_TABLE: !Ref InspectionsTable
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref InspectionsTable
+        - Statement:
+            - Effect: Allow
+              Action:
+                - s3:GetObject
+                - s3:HeadObject
+              Resource: !Sub "arn:aws:s3:::${AWS::StackName}-${AWS::AccountId}-${AWS::Region}-inspections/uploads/*"
+      Events:
+        S3UploadCreated:
+          Type: S3
+          Properties:
+            Bucket: !Ref InspectionsBucket
+            Events: s3:ObjectCreated:*
+            Filter:
+              S3Key:
+                Rules:
+                  - Name: prefix
+                    Value: uploads/
+
+  GetInspectionFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub "${AWS::StackName}-get-inspection"
+      CodeUri: backend/get_inspection/
+      Handler: app.lambda_handler
+      Environment:
+        Variables:
+          INSPECTIONS_BUCKET: !Ref InspectionsBucket
+          INSPECTIONS_TABLE: !Ref InspectionsTable
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref InspectionsTable
+        - Statement:
+            - Effect: Allow
+              Action:
+                - s3:GetObject
+              Resource: !Sub "${InspectionsBucket.Arn}/uploads/*"
+      Events:
+        GetInspection:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref SeaLionHttpApi
+            Path: /inspections/{id}
+            Method: GET
+            Auth:
+              Authorizer: PasscodeAuthorizer
+
+  ListInspectionsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub "${AWS::StackName}-list-inspections"
+      CodeUri: backend/list_inspections/
+      Handler: app.lambda_handler
+      Environment:
+        Variables:
+          INSPECTIONS_TABLE: !Ref InspectionsTable
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref InspectionsTable
+      Events:
+        ListInspections:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref SeaLionHttpApi
+            Path: /inspections
+            Method: GET
+            Auth:
+              Authorizer: PasscodeAuthorizer
 
   FrontendBucket:
     Type: AWS::S3::Bucket
@@ -71,6 +311,25 @@ Resources:
         OriginAccessControlOriginType: s3
         SigningBehavior: always
         SigningProtocol: sigv4
+
+  FrontendSecurityHeadersPolicy:
+    Type: AWS::CloudFront::ResponseHeadersPolicy
+    Properties:
+      ResponseHeadersPolicyConfig:
+        Name: !Sub "${AWS::StackName}-security-headers"
+        SecurityHeadersConfig:
+          ContentTypeOptions:
+            Override: true
+          FrameOptions:
+            FrameOption: DENY
+            Override: true
+          ReferrerPolicy:
+            ReferrerPolicy: strict-origin-when-cross-origin
+            Override: true
+          StrictTransportSecurity:
+            AccessControlMaxAgeSec: 31536000
+            IncludeSubdomains: true
+            Override: true
 
   FrontendDistribution:
     Type: AWS::CloudFront::Distribution
@@ -97,8 +356,8 @@ Resources:
             - GET
             - HEAD
           Compress: true
-          # AWS Managed CachingOptimized policy
           CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e28f6
+          ResponseHeadersPolicyId: !Ref FrontendSecurityHeadersPolicy
         CustomErrorResponses:
           - ErrorCode: 403
             ResponseCode: 200
@@ -126,13 +385,40 @@ Resources:
               StringEquals:
                 AWS:SourceArn: !Sub "arn:aws:cloudfront::${AWS::AccountId}:distribution/${FrontendDistribution}"
 
+  FreeTierCostAlertBudget:
+    Type: AWS::Budgets::Budget
+    Condition: HasBudgetEmail
+    Properties:
+      Budget:
+        BudgetName: !Sub "${AWS::StackName}-monthly-1usd-alert"
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit:
+          Amount: 1
+          Unit: USD
+      NotificationsWithSubscribers:
+        - Notification:
+            NotificationType: FORECASTED
+            ComparisonOperator: GREATER_THAN
+            Threshold: 80
+            ThresholdType: PERCENTAGE
+          Subscribers:
+            - SubscriptionType: EMAIL
+              Address: !Ref BudgetAlertEmail
+
 Outputs:
   ApiBaseUrl:
     Description: Base URL for the Sea Lion HTTP API
     Value: !Sub "https://${SeaLionHttpApi}.execute-api.${AWS::Region}.amazonaws.com"
   HealthEndpoint:
-    Description: Stage 1 /health check URL
+    Description: Health check URL
     Value: !Sub "https://${SeaLionHttpApi}.execute-api.${AWS::Region}.amazonaws.com/health"
+  InspectionsBucketName:
+    Description: Private S3 bucket storing uploaded inspection frames
+    Value: !Ref InspectionsBucket
+  InspectionsTableName:
+    Description: DynamoDB table storing inspection records
+    Value: !Ref InspectionsTable
   FrontendBucketName:
     Description: S3 bucket name for Vite dist/ upload
     Value: !Ref FrontendBucket
