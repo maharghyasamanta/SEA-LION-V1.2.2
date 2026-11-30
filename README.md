@@ -74,17 +74,27 @@ aws cloudfront create-invalidation --distribution-id <CloudFrontDistributionId> 
 
 
 <img width="596" height="333" alt="image" src="https://github.com/user-attachments/assets/56a0352d-00d8-49ef-a681-b25608332a9f" />
+
 <img width="607" height="409" alt="image" src="https://github.com/user-attachments/assets/66ea5f88-bc78-49f3-a989-bdd3a72fe89b" />
+
 <img width="599" height="373" alt="image" src="https://github.com/user-attachments/assets/b830cf26-5f6e-444d-bbd4-5352081e9e70" />
+
 <img width="607" height="512" alt="image" src="https://github.com/user-attachments/assets/ebad93f4-7bd4-4e19-afaf-d22c882c5bb1" />
+
 <img width="604" height="407" alt="image" src="https://github.com/user-attachments/assets/b1d7fea1-5f41-409d-8a10-2ff6dc3a696f" />
+
 <img width="608" height="510" alt="image" src="https://github.com/user-attachments/assets/97e5fd6b-7368-46a3-ae88-afd823203e11" />
+
 <img width="595" height="216" alt="image" src="https://github.com/user-attachments/assets/fbe8a026-7af3-4e3a-9feb-9965a80614ac" />
+
 <img width="610" height="539" alt="image" src="https://github.com/user-attachments/assets/69273fc3-8055-40c1-9bde-a3dd1770bbfb" />
+
 <img width="590" height="260" alt="image" src="https://github.com/user-attachments/assets/b8339b0b-7468-4a5f-ada4-36717b295c00" />
 
 <img width="348" height="182" alt="image" src="https://github.com/user-attachments/assets/c161ed26-00f4-4e3a-b768-e3d7c3d7aa24" />
+
 <img width="614" height="497" alt="image" src="https://github.com/user-attachments/assets/10bb9110-6b87-4494-9457-f8045429d068" />
+
 <img width="593" height="217" alt="image" src="https://github.com/user-attachments/assets/fbfde162-8965-4a7c-b57c-58b6af04aa97" />
 
 
