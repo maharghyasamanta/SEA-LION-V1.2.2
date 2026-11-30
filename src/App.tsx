@@ -75,6 +75,7 @@ export default function App() {
   const [darkMode, setDarkMode] = useState(true);
   const [activeTab, setActiveTab] = useState<TabId>(getInitialTab);
   const [thresholds, setThresholds] = useState<SeverityThresholds>(DEFAULT_THRESHOLDS);
+  const [thresholdsOverride, setThresholdsOverride] = useState<string | null>(null);
   const [chunkRetryKey, setChunkRetryKey] = useState(0);
 
   // Kept strictly in React JS memory — never persisted to localStorage/sessionStorage
@@ -263,10 +264,10 @@ export default function App() {
             <span aria-hidden="true" className="hidden sm:inline text-slate-400 dark:text-slate-600">
               ·
             </span>
-            <span className="font-mono text-xs text-slate-700 dark:text-slate-300">
-              Thresholds: Minor &le; {thresholds.minorMaxMm.toFixed(2)} mm · Moderate &le;{' '}
-              {thresholds.moderateMaxMm.toFixed(2)} mm · Critical &gt;{' '}
-              {thresholds.moderateMaxMm.toFixed(2)} mm
+            <span className="font-mono text-xs text-slate-700 dark:text-slate-300" data-testid="top-thresholds-line">
+              {activeTab === 'showcase' && thresholdsOverride
+                ? thresholdsOverride
+                : `Thresholds: Minor \u2264 ${thresholds.minorMaxMm.toFixed(2)} mm · Moderate \u2264 ${thresholds.moderateMaxMm.toFixed(2)} mm · Critical > ${thresholds.moderateMaxMm.toFixed(2)} mm`}
             </span>
           </div>
 
@@ -304,6 +305,7 @@ export default function App() {
             apiBase={API_BASE}
             accessToken={accessToken}
             onRealAnalysisComplete={handleRealAnalysisComplete}
+            onThresholdsLineChange={setThresholdsOverride}
           />
         )}
 

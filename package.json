@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "clean": "node -e \"const fs=require('fs');fs.rmSync('dist',{recursive:true,force:true});fs.rmSync('.sea-lion-data',{recursive:true,force:true})\"",
     "lint": "tsc --noEmit",
-    "test": "tsx --test src/lib/*.test.ts server/*.test.ts"
+    "test": "tsx --test src/lib/*.test.ts src/lib/sim/*.test.ts server/*.test.ts"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.3",

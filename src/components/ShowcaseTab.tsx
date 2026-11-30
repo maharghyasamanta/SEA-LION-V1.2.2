@@ -29,15 +29,38 @@ import {
 import { GUIDED_DEMO_DURATION_SEC, evaluateGuidedDemo } from '../lib/guidedDemo';
 import { InspectablePartId, buildPartInspectionDetails } from '../lib/partInspector';
 import { RealInspectionResult } from '../lib/realApi';
+import { SceneId } from '../lib/sim/engineTypes';
+import { DOMAIN_SCENE_CONFIGS, getSceneConfigById } from '../lib/sim/sceneConfigs';
 import { CameraInsetCard } from './CameraInsetCard';
 import { DamSceneSvg } from './DamSceneSvg';
 import { PartInspectorPanel } from './PartInspectorPanel';
+import { MarineDebrisScene } from './sim/MarineDebrisScene';
+import { OffshoreJacketScene } from './sim/OffshoreJacketScene';
+import { PipelineRouteScene } from './sim/PipelineRouteScene';
+import { PortSecurityScene } from './sim/PortSecurityScene';
+import { SeabedSearchScene } from './sim/SeabedSearchScene';
+import { ShipHullScene } from './sim/ShipHullScene';
 
 interface ShowcaseTabProps {
   thresholds: SeverityThresholds;
   apiBase: string;
   accessToken?: string;
   onRealAnalysisComplete: (result: RealInspectionResult) => void;
+  onThresholdsLineChange?: (line: string | null) => void;
+}
+
+const SCENE_OPTIONS: readonly { id: SceneId; label: string }[] = [
+  { id: 'dam', label: 'Demo Dam' },
+  ...DOMAIN_SCENE_CONFIGS.map((cfg) => ({ id: cfg.id, label: cfg.shortLabel })),
+];
+
+function getInitialSceneId(): SceneId {
+  if (typeof window === 'undefined') return 'dam';
+  const param = new URLSearchParams(window.location.search).get('scene');
+  if (param && SCENE_OPTIONS.some((s) => s.id === param)) {
+    return param as SceneId;
+  }
+  return 'dam';
 }
 
 const INITIAL_ROV: RovState = { xM: 0.42, depthM: 0.14 };
@@ -49,10 +72,41 @@ function formatTimer(seconds: number): string {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
-export function ShowcaseTab({ thresholds, apiBase, accessToken, onRealAnalysisComplete }: ShowcaseTabProps) {
+export function ShowcaseTab({
+  thresholds,
+  apiBase,
+  accessToken,
+  onRealAnalysisComplete,
+  onThresholdsLineChange,
+}: ShowcaseTabProps) {
+  const [activeScene, setActiveScene] = useState<SceneId>(getInitialSceneId);
   const [rov, setRov] = useState<RovState>(INITIAL_ROV);
   const [isMoving, setIsMoving] = useState(false);
   const [pilotVector, setPilotVector] = useState<PilotInputVector>({ vx: 0, vy: 0 });
+
+  useEffect(() => {
+    if (!onThresholdsLineChange) return;
+    if (activeScene === 'dam') {
+      onThresholdsLineChange(null);
+    } else {
+      onThresholdsLineChange(getSceneConfigById(activeScene).thresholdsLine);
+    }
+    return () => onThresholdsLineChange(null);
+  }, [activeScene, onThresholdsLineChange]);
+
+  const handleSelectScene = (sceneId: SceneId) => {
+    setActiveScene(sceneId);
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.set('tab', 'showcase');
+      if (sceneId === 'dam') {
+        url.searchParams.delete('scene');
+      } else {
+        url.searchParams.set('scene', sceneId);
+      }
+      window.history.replaceState({}, '', url.toString());
+    }
+  };
 
   // Part Inspector hover & pinned selection
   const [pinnedPartId, setPinnedPartId] = useState<InspectablePartId | null>(null);
@@ -276,12 +330,51 @@ export function ShowcaseTab({ thresholds, apiBase, accessToken, onRealAnalysisCo
 
   return (
     <div className="space-y-6" onClick={() => setPinnedPartId(null)}>
-      {/* Guided Demo Control & Caption Strip */}
-      <section
-        aria-label="Guided Demo Controls"
-        className="rounded-xl border border-slate-300 dark:border-slate-800 bg-slate-100 dark:bg-[#0F1623] p-4 sm:p-5 space-y-4"
+      {/* 7-Scenario Showcase Switcher Bar */}
+      <nav
+        aria-label="Simulation Scenarios"
         onClick={(e) => e.stopPropagation()}
+        className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-300 dark:border-slate-800 bg-slate-100 dark:bg-[#0F1623] p-2.5"
       >
+        <span className="px-2 font-mono text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+          Simulation Scene:
+        </span>
+        {SCENE_OPTIONS.map((opt) => {
+          const isCurrent = activeScene === opt.id;
+          return (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => handleSelectScene(opt.id)}
+              aria-current={isCurrent ? 'page' : undefined}
+              data-testid={`scene-switch-${opt.id}`}
+              className={`min-h-[40px] rounded-lg px-3 py-1.5 text-xs sm:text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap border ${
+                isCurrent
+                  ? 'border-sky-700 bg-sky-700 text-white dark:border-cyan-400 dark:bg-cyan-500 dark:text-slate-950'
+                  : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-[#070B12] text-slate-800 dark:text-slate-200 hover:border-sky-500 dark:hover:border-cyan-500'
+              }`}
+            >
+              {opt.label}
+            </button>
+          );
+        })}
+      </nav>
+
+      {activeScene === 'offshore' && <OffshoreJacketScene />}
+      {activeScene === 'seabed' && <SeabedSearchScene />}
+      {activeScene === 'port' && <PortSecurityScene />}
+      {activeScene === 'hull' && <ShipHullScene />}
+      {activeScene === 'debris' && <MarineDebrisScene />}
+      {activeScene === 'pipeline' && <PipelineRouteScene />}
+
+      {activeScene === 'dam' && (
+        <div className="space-y-6">
+          {/* Guided Demo Control & Caption Strip */}
+          <section
+            aria-label="Guided Demo Controls"
+            className="rounded-xl border border-slate-300 dark:border-slate-800 bg-slate-100 dark:bg-[#0F1623] p-4 sm:p-5 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="space-y-1">
             <div className="flex flex-wrap items-baseline gap-2.5">
@@ -605,6 +698,8 @@ export function ShowcaseTab({ thresholds, apiBase, accessToken, onRealAnalysisCo
           </ul>
         </section>
       </div>
+        </div>
+      )}
     </div>
   );
 }
